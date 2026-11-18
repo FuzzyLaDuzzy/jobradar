@@ -108,3 +108,12 @@ def test_gmail_keys_are_saved_and_the_alert_sources_added(client, tmp_path):
                                   {"GMAIL_APP_PASSWORD": "abcd efgh ijkl mno!"}])
 def test_bad_gmail_values_are_refused(client, body):
     assert client.put("/api/keys", json=body).status_code == 422
+
+
+def test_saving_another_key_does_not_bring_back_removed_alert_sources(client, tmp_path, monkeypatch):
+    from jobradar import config
+
+    monkeypatch.setenv("GMAIL_ADDRESS", "ana@example.com")  # Gmail connected earlier, alert sources removed since
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcdefghijklmnop")
+    client.put("/api/keys", json={"GEMINI_API_KEY": "AQ.gemini_key-1"})
+    assert "linkedin_alerts" not in config.load(tmp_path / "config.yaml")["sources"]

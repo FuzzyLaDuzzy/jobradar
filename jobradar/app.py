@@ -603,7 +603,8 @@ def create_app(
     @app.put("/api/keys")
     def put_keys(body: KeysBody):
         config_mod.save_keys({k: v for k, v in body.model_dump().items() if v}, env_path)
-        if os.environ.get("GMAIL_ADDRESS") and os.environ.get("GMAIL_APP_PASSWORD"):
+        # only when Gmail is what was just saved: saving another key doesn't bring back sources taken out
+        if (body.GMAIL_ADDRESS or body.GMAIL_APP_PASSWORD) and os.environ.get("GMAIL_ADDRESS")                 and os.environ.get("GMAIL_APP_PASSWORD"):
             # Gmail connected: the job alerts by email become sources (once); a config the app can't edit
             # doesn't stop the keys from being saved
             try:

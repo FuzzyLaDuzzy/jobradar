@@ -70,8 +70,8 @@ class FakeIMAP:
         self.raws, self.refuse = raws, refuse
         self.host, self.selected, self.searches, self.fetches, self.logged_out = None, None, [], [], False
 
-    def __call__(self, host):
-        self.host = host
+    def __call__(self, host, **options):
+        self.host, self.options = host, options
         return self
 
     def login(self, user, password):
@@ -165,3 +165,33 @@ def test_an_indeed_link_must_go_to_indeed():
     body = msg.get_body(("plain",))
     body.set_content(body.get_content().replace("https://cts.indeed.com/v3/EXEMPLO", "https://indeed.com.evil.example/x"))
     assert email_alerts.parse_indeed(msg) == []
+
+
+def test_the_connection_checks_gmails_certificate_and_does_not_hang(monkeypatch):
+    # without a verified certificate, anyone on the network could pose as Gmail and take the app password;
+    # without a timeout, a stalled connection would hold every search
+    import ssl
+    keys(monkeypatch)
+    fake = FakeIMAP([])
+    email_alerts.fetch_linkedin(None, {}, imap=fake)
+    context = fake.options["ssl_context"]
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert 0 < fake.options["timeout"] <= 60
+
+
+def test_an_indeed_title_with_an_at_sign_is_kept():
+    msg = load("indeed_match.eml")
+    msg.replace_header("Subject", "PHP Backend (Híbrido @ Braga) @ KCS iT")
+    body = msg.get_body(("plain",))
+    body.set_content(body.get_content().replace("Fullstack Developer - Java & Angular", "PHP Backend (Híbrido @ Braga)"))
+    assert [j.title for j in email_alerts.parse_indeed(msg)] == ["PHP Backend (Híbrido @ Braga)"]
+
+
+def test_without_the_end_of_the_preview_nothing_else_goes_in():
+    # if Indeed renames "Saber mais", the footer (with the person's name) must not become the description
+    msg = load("indeed_match.eml")
+    page = msg.get_body(("html",))
+    page.set_content(page.get_content().replace("<p>Saber mais</p>", "<p>Ver mais</p><p>Mantenha o seu perfil Ana Exemplo</p>"),
+                     subtype="html")
+    [job] = email_alerts.parse_indeed(msg)
+    assert "Ana Exemplo" not in job.description

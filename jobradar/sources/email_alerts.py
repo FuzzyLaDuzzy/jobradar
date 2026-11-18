@@ -18,10 +18,13 @@ import html
 import imaplib
 import os
 import re
+import ssl
 from datetime import date, timedelta
 from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
+
+import certifi
 
 from ..i18n import t
 from ..models import Job
@@ -99,13 +102,15 @@ def _preview(msg: EmailMessage) -> str:
     page = re.sub(r"<style.*?</style>", " ", part.get_content(), flags=re.S)
     text = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", page)))
     after = text.split("Pré-visualização da descrição da oferta", 1)
-    return after[1].split("Saber mais", 1)[0].strip() if len(after) == 2 else ""
+    rest = after[1].split("Saber mais", 1) if len(after) == 2 else []
+    # only between the two marks: without the end one, what follows (the footer, with the person's name) stays out
+    return rest[0].strip() if len(rest) == 2 else ""
 
 
 def parse_indeed(msg: EmailMessage) -> list[Job]:
     """The job of an Indeed "may match your profile" email."""
     lines = [ln.strip() for ln in _text(msg).splitlines()]
-    subject_title = str(msg.get("Subject", "")).split(" @ ")[0].strip()
+    subject_title = str(msg.get("Subject", "")).rsplit(" @ ", 1)[0].strip()  # "<title> @ <company>"
     # the job's own lines: the first line that is the subject's title (after the greeting that also names it)
     try:
         start = next(i for i, ln in enumerate(lines) if ln == subject_title)
@@ -136,6 +141,7 @@ def parse_indeed(msg: EmailMessage) -> list[Job]:
 # --- reading Gmail: read-only, only the alert senders, the last `days` days ---------------------------------
 
 HOST = "imap.gmail.com"
+TIMEOUT = 30  # seconds: a stalled connection mustn't hold the whole search
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -150,8 +156,11 @@ def messages(sender: str, days: int, imap=imaplib.IMAP4_SSL) -> list[EmailMessag
     address, password = os.environ.get("GMAIL_ADDRESS", ""), os.environ.get("GMAIL_APP_PASSWORD", "")
     if not (address and password):
         raise SourceSkipped(t("Falta GMAIL_ADDRESS/GMAIL_APP_PASSWORD no .env (liga o Gmail no ⚙ → Chaves)."))
+    # imaplib doesn't check the server's certificate on its own: without this, anyone on the network could pose
+    # as Gmail and take the app password (certifi's list of authorities: the same one httpx uses, on Android too)
+    context = ssl.create_default_context(cafile=certifi.where())
     try:
-        box = imap(HOST)
+        box = imap(HOST, ssl_context=context, timeout=TIMEOUT)
     except OSError as exc:
         raise RuntimeError(t("Sem ligação ao Gmail.")) from exc
     try:
