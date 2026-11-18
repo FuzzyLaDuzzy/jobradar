@@ -144,6 +144,8 @@ def _render(key: str, value, indent: int, width: int = 110) -> str:
                 line += ("" if line == head else " ") + word
         lines.append(line if value else f"{key}: []")
         return f"\n{pad}".join(lines)
+    if isinstance(value, (int, float)):  # a number stays a number (days: 30), not the text "30"
+        return f"{key}: {value}"
     value = str(value).strip()
     if "\n" in value:
         return f"{key}: |\n" + "\n".join(f"{pad}  {line}".rstrip() for line in value.splitlines())

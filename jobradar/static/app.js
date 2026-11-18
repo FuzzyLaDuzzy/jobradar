@@ -4,7 +4,7 @@ const STORAGE_KEY = "jobradar.filters";
 const SOURCE_NAMES = {
   itjobs: "ITJobs", sysmatch: "Sysmatch", landingjobs: "Landing.jobs", netempregos: "Net-Empregos", sapo: "Sapo Emprego", randstad: "Randstad",
   manual: "Adicionada por ti", balancasmarques: "Balanças Marques", workable: "Workable", workinbraga: "Work in Braga",
-  smartrecruiters_search: "SmartRecruiters", iefp: "IEFP",
+  smartrecruiters_search: "SmartRecruiters", iefp: "IEFP", linkedin_alerts: "LinkedIn (alerta)", indeed_alerts: "Indeed (alerta)",
 };
 const WORK_MODELS = { remote: "Remoto", hybrid: "Híbrido", "on-site": "Presencial", onsite: "Presencial" };
 const EMPTY_JOB = () => ({ title: "", company: "", url: "", location: "", notes: "", description: "", posted_at: "" });
@@ -50,6 +50,26 @@ const KEY_GUIDES = [
       "Abre console.anthropic.com, cria uma conta e junta créditos em «Billing».",
       "Em «API keys», carrega em «Create Key» e copia a chave.",
       "Cola-a aqui e, no ⚙, muda scoring.llm.provider para anthropic.",
+    ],
+  },
+  // the job alerts by email: the Gmail where LinkedIn and Indeed send them, read-only (sources/email_alerts.py)
+  {
+    key: "GMAIL_ADDRESS", name: "Gmail: o teu endereço", url: "https://www.linkedin.com/jobs/", site: "linkedin.com/jobs",
+    type: "email",
+    what: "O Gmail onde recebes os alertas de vagas do LinkedIn e do Indeed. Opcional.",
+    steps: [
+      "Cria alertas de vagas no LinkedIn (Empregos → «Criar alerta») e no Indeed («Receber novas vagas por email»).",
+      "Escreve aqui o endereço do Gmail onde esses alertas chegam.",
+    ],
+  },
+  {
+    key: "GMAIL_APP_PASSWORD", name: "Gmail: palavra-passe de app", url: "https://myaccount.google.com/apppasswords",
+    site: "myaccount.google.com/apppasswords",
+    what: "O JobRadar lê esses alertas só para ler: não abre o LinkedIn nem o Indeed e não mexe no teu email.",
+    steps: [
+      "Liga a verificação em dois passos na tua conta Google.",
+      "Em myaccount.google.com/apppasswords, cria uma palavra-passe de app (nome: JobRadar).",
+      "Cola aqui os 16 caracteres (os espaços não contam).",
     ],
   },
 ];
@@ -407,6 +427,24 @@ const EN = {
   "Escrever": "Write",
   "Outra versão": "Another version",
   "Vaga não encontrada": "Job not found",
+  "Gmail: o teu endereço": "Gmail: your address",
+  "O Gmail onde recebes os alertas de vagas do LinkedIn e do Indeed. Opcional.":
+    "The Gmail where you get LinkedIn and Indeed job alerts. Optional.",
+  "Cria alertas de vagas no LinkedIn (Empregos → «Criar alerta») e no Indeed («Receber novas vagas por email»).":
+    "Create job alerts on LinkedIn (Jobs → «Create alert») and on Indeed («Get new jobs by email»).",
+  "Escreve aqui o endereço do Gmail onde esses alertas chegam.": "Type here the Gmail address those alerts reach.",
+  "Gmail: palavra-passe de app": "Gmail: app password",
+  "O JobRadar lê esses alertas só para ler: não abre o LinkedIn nem o Indeed e não mexe no teu email.":
+    "JobRadar only reads those alerts: it never opens LinkedIn or Indeed and never changes your email.",
+  "Liga a verificação em dois passos na tua conta Google.": "Turn on 2-Step Verification in your Google account.",
+  "Em myaccount.google.com/apppasswords, cria uma palavra-passe de app (nome: JobRadar).":
+    "At myaccount.google.com/apppasswords, create an app password (name: JobRadar).",
+  "Cola aqui os 16 caracteres (os espaços não contam).": "Paste the 16 characters here (spaces don't count).",
+  "LinkedIn (alerta)": "LinkedIn (alert)",
+  "Indeed (alerta)": "Indeed (alert)",
+  "Alertas por email (Gmail): {state}": "Job alerts by email (Gmail): {state}",
+  "ligados": "connected",
+  "desligados (opcional, GMAIL_ADDRESS e GMAIL_APP_PASSWORD)": "off (optional, GMAIL_ADDRESS and GMAIL_APP_PASSWORD)",
   "Não foi possível escrever outra versão: {error}": "Couldn't write another version: {error}",
   "Mensagem de candidatura": "Application message",
   "Carta de apresentação": "Cover letter",
@@ -459,7 +497,8 @@ function loadBliss() {
 const PROFILE_SEEN_KEY = "jobradar.profileSeen";
 // sources that list other companies' jobs by the company's name: their cards offer "Follow company"
 // (not Sysmatch or Randstad: they are agencies and their jobs name the agency, never the client)
-const FOLLOWABLE = new Set(["itjobs", "landingjobs", "netempregos", "sapo", "workinbraga", "manual"]);
+const FOLLOWABLE = new Set(["itjobs", "landingjobs", "netempregos", "sapo", "workinbraga", "manual", "linkedin_alerts",
+  "indeed_alerts"]);
 const PLATFORM_NAMES = {
   smartrecruiters: "SmartRecruiters", lever: "Lever", bamboohr: "BambooHR", recruitee: "Recruitee",
   greenhouse: "Greenhouse", workable: "Workable", ashby: "Ashby", personio: "Personio", breezy: "Breezy HR", teamtailor: "Teamtailor",

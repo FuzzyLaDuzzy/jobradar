@@ -143,8 +143,27 @@ class KeysBody(BaseModel):
     ITJOBS_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
+    GMAIL_ADDRESS: str = ""  # the job alerts by email (sources/email_alerts.py)
+    GMAIL_APP_PASSWORD: str = ""
 
-    @field_validator("*", mode="before")
+    @field_validator("GMAIL_ADDRESS", mode="before")
+    @classmethod
+    def _address(cls, value):
+        value = value.strip() if isinstance(value, str) else value
+        if value and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError(t("o endereço do Gmail não parece um email"))
+        return value
+
+    @field_validator("GMAIL_APP_PASSWORD", mode="before")
+    @classmethod
+    def _app_password(cls, value):
+        # Google shows it in four groups ("abcd efgh ijkl mnop"): the spaces aren't part of it
+        value = re.sub(r"\s", "", value) if isinstance(value, str) else value
+        if value and not re.fullmatch(r"[A-Za-z]{16}", value):
+            raise ValueError(t("a palavra-passe de app do Google tem 16 letras"))
+        return value
+
+    @field_validator("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", mode="before")
     @classmethod
     def _plain(cls, value):
         value = value.strip() if isinstance(value, str) else value
@@ -584,6 +603,16 @@ def create_app(
     @app.put("/api/keys")
     def put_keys(body: KeysBody):
         config_mod.save_keys({k: v for k, v in body.model_dump().items() if v}, env_path)
+        if os.environ.get("GMAIL_ADDRESS") and os.environ.get("GMAIL_APP_PASSWORD"):
+            # Gmail connected: the job alerts by email become sources (once); a config the app can't edit
+            # doesn't stop the keys from being saved
+            try:
+                sources = config_mod.load(config_path).get("sources") or {}
+                for kind in ("linkedin_alerts", "indeed_alerts"):
+                    if kind not in sources:
+                        config_mod.add_source(kind, {"days": 30}, config_path)
+            except config_mod.ConfigError:
+                pass
         return key_status()
 
     @app.put("/api/config")

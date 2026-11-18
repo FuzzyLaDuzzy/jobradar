@@ -257,6 +257,7 @@
       <div class="keys">
         <span :class="keys.ITJOBS_API_KEY ? 'ok' : 'missing'">ITJobs: {{ keys.ITJOBS_API_KEY ? t('chave encontrada') : t('falta ITJOBS_API_KEY no .env') }}</span>
         <span :class="keys.GEMINI_API_KEY || keys.ANTHROPIC_API_KEY ? 'ok' : 'missing'">{{ t('IA (avaliação e mensagens): {state}', { state: keys.GEMINI_API_KEY || keys.ANTHROPIC_API_KEY ? t('chave encontrada') : t('desligada (opcional, GEMINI_API_KEY ou ANTHROPIC_API_KEY)') }) }}</span>
+        <span :class="keys.GMAIL_ADDRESS && keys.GMAIL_APP_PASSWORD ? 'ok' : 'missing'">{{ t('Alertas por email (Gmail): {state}', { state: keys.GMAIL_ADDRESS && keys.GMAIL_APP_PASSWORD ? t('ligados') : t('desligados (opcional, GMAIL_ADDRESS e GMAIL_APP_PASSWORD)') }) }}</span>
         <button class="btn" @click="openKeys()">🔑 {{ t('Chaves de API') }}</button>
       </div>
       <label class="ai-model">{{ t('Modelo de IA') }}
@@ -532,14 +533,14 @@
       <p class="muted small">{{ t('As chaves ficam só no ficheiro .env deste computador e a app nunca as mostra.') }}</p>
       <section v-for="g in keyGuides" :key="g.key" class="key-card">
         <div class="key-head">
-          <strong>{{ g.name }}</strong>
+          <strong>{{ t(g.name) }}</strong>
           <span class="badge" :class="keyStatus[g.key] ? 'applied' : 'warn'">{{ keyStatus[g.key] ? t('configurada') : t('em falta') }}</span>
         </div>
         <p class="small">{{ t(g.what) }}</p>
         <ol class="small"><li v-for="step in g.steps" :key="step">{{ t(step) }}</li></ol>
         <a class="btn" :href="g.url" target="_blank" rel="noopener">{{ t('Abrir {site} ↗', { site: g.site }) }}</a>
         <label>{{ g.key }}
-          <input v-model="newKeys[g.key]" type="password" autocomplete="off" spellcheck="false" maxlength="300"
+          <input v-model="newKeys[g.key]" :type="g.type || 'password'" autocomplete="off" spellcheck="false" maxlength="300"
                  :placeholder="keyStatus[g.key] ? t('Já configurada: cola outra para a substituir') : t('Cola aqui a chave')">
         </label>
       </section>

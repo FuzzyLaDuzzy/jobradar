@@ -54,6 +54,8 @@ EN = {
     "entrada inválida": "invalid entry",
     "A app ainda não lê esta plataforma.": "The app doesn't read this platform yet.",
     "a chave só pode ter letras, números, '-', '_' e '.'": "a key can only have letters, numbers, '-', '_' and '.'",
+    "o endereço do Gmail não parece um email": "the Gmail address doesn't look like an email",
+    "a palavra-passe de app do Google tem 16 letras": "a Google app password has 16 letters",
     # gemini.py, message.py
     "Atingiste o limite do plano gratuito do Gemini. Tenta daqui a uns minutos.":
         "You've reached the Gemini free tier limit. Try again in a few minutes.",
