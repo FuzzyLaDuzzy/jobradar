@@ -32,6 +32,10 @@ FETCHERS = {
     "indeed_alerts": email_alerts.fetch_indeed,
 }
 
+# Sources that list only some of the open jobs (the alerts by email, the last 30 days): a job missing from them
+# isn't closed, so refresh keeps the ones you saved or applied to.
+PARTIAL = {"linkedin_alerts", "indeed_alerts"}
+
 # Which config field names each entry (used in the source label).
 LABEL_FIELD = {
     "smartrecruiters": "company",
@@ -120,4 +124,4 @@ def source_label(kind: str, entry: dict) -> str:
     return f"{kind}:{value}"
 
 
-__all__ = ["FETCHERS", "REQUIRED_FIELDS", "SourceSkipped", "make_client", "source_label", "with_area"]
+__all__ = ["FETCHERS", "PARTIAL", "REQUIRED_FIELDS", "SourceSkipped", "make_client", "source_label", "with_area"]

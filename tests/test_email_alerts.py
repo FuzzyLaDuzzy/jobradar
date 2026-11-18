@@ -79,6 +79,11 @@ class FakeIMAP:
             raise imaplib.IMAP4.error(b"[AUTHENTICATIONFAILED] Invalid credentials (Failure)")
         return "OK", [b"logged in"]
 
+    folders = [rb'(\HasNoChildren) "/" "INBOX"']
+
+    def list(self, *args):
+        return "OK", self.folders
+
     def select(self, mailbox="INBOX", readonly=False):
         self.selected = (mailbox, readonly)
         return "OK", [str(len(self.raws)).encode()]
@@ -195,3 +200,33 @@ def test_without_the_end_of_the_preview_nothing_else_goes_in():
                      subtype="html")
     [job] = email_alerts.parse_indeed(msg)
     assert "Ana Exemplo" not in job.description
+
+
+def test_reads_all_mail_so_archiving_an_alert_does_not_count(monkeypatch):
+    # an archived alert is still the job's alert: Gmail's "All Mail" (its name depends on the account's language,
+    # its \All attribute doesn't)
+    keys(monkeypatch)
+    fake = FakeIMAP([(FIXTURES / "linkedin_alert.eml").read_bytes()])
+    fake.folders = [rb'(\HasNoChildren) "/" "INBOX"', rb'(\All \HasNoChildren) "/" "[Gmail]/Todo o correio"']
+    assert len(email_alerts.fetch_linkedin(None, {}, imap=fake)) == 2
+    assert fake.selected == ('"[Gmail]/Todo o correio"', True)
+
+
+def test_an_alert_job_you_saved_stays_when_its_email_is_gone(tmp_path):
+    from types import SimpleNamespace
+    from jobradar.db import Database
+    from jobradar.refresh import run_refresh
+
+    db = Database(tmp_path / "t.db")
+    jobs = email_alerts.parse_linkedin(load("linkedin_alert.eml"))[:1]
+    other = email_alerts.parse_linkedin(load("linkedin_alert.eml"))[:1]
+    other[0].external_id, other[0].title = "999", "Backend Developer"
+    cfg = {"search": {"locations": ["braga"], "title_keywords": ["backend"]},
+           "sources": {"linkedin_alerts": [{"days": 30}]}, "scoring": {"llm": {"enabled": False}}}
+    found = [jobs + other]
+    run_refresh(cfg, db, client=SimpleNamespace(), fetchers={"linkedin_alerts": lambda c, e, prefilter=None: found[0]})
+    db.update("linkedin_alerts:4479977342", status="guardada")
+    found[0] = []  # the emails were archived away or turned 30 days: the alerts don't list them any more
+    run_refresh(cfg, db, client=SimpleNamespace(), fetchers={"linkedin_alerts": lambda c, e, prefilter=None: found[0]})
+    assert db.get("linkedin_alerts:4479977342")["active"]  # saved: it stays
+    assert not db.get("linkedin_alerts:999")["active"]  # untouched: it goes

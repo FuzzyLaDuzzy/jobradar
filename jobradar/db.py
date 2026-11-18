@@ -221,13 +221,15 @@ class Database:
             self.conn.commit()
         return moved
 
-    def mark_gone(self, source: str, seen_uids: set[str]) -> int:
-        """Jobs from `source` that no longer appear are marked inactive (closed)."""
+    def mark_gone(self, source: str, seen_uids: set[str], keep_tracked: bool = False) -> int:
+        """Jobs from `source` that no longer appear are marked inactive (closed). keep_tracked: a source that lists
+        only some open jobs (the alerts by email): the ones you saved or applied to stay."""
         with self._lock:
             rows = self.conn.execute(
-                "SELECT uid FROM jobs WHERE source = ? AND active = 1", (source,)
+                "SELECT uid, status FROM jobs WHERE source = ? AND active = 1", (source,)
             ).fetchall()
-            gone = [r["uid"] for r in rows if r["uid"] not in seen_uids]
+            gone = [r["uid"] for r in rows
+                    if r["uid"] not in seen_uids and not (keep_tracked and r["status"] in _TRACKED)]
             self.conn.executemany("UPDATE jobs SET active = 0 WHERE uid = ?", [(u,) for u in gone])
             self.conn.commit()
             return len(gone)

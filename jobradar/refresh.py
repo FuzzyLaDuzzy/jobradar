@@ -14,7 +14,7 @@ from . import scoring
 from .db import Database
 from .filters import evaluate, quick_reject
 from .models import Job
-from .sources import FETCHERS, SourceSkipped, make_client, source_label, with_area
+from .sources import FETCHERS, PARTIAL, SourceSkipped, make_client, source_label, with_area
 
 log = logging.getLogger("jobradar")
 FETCH_THREADS = 8  # platforms read at the same time
@@ -109,7 +109,7 @@ def run_refresh(
                         new.add(job.uid)
                 summary["kept"] = len(kept)
                 fetched = {j.uid for j in jobs}
-                db.mark_gone(label, fetched)
+                db.mark_gone(label, fetched, keep_tracked=kind in PARTIAL)
                 # a repost of a job you acted on isn't new: it keeps your status (after mark_gone: the old one is gone)
                 summary["new"] = len(new) - db.carry_over(label, new)
                 db.mark_unmatched(label, fetched, kept)

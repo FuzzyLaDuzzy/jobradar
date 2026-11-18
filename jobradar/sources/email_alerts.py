@@ -150,6 +150,21 @@ def _imap_date(day: date) -> str:
     return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
 
 
+def _all_mail(box) -> str:
+    """Gmail's "All Mail", so an archived alert still counts. Its name depends on the account's language
+    ("[Gmail]/Todo o correio"), its All attribute doesn't. Not found: the inbox."""
+    try:
+        _, folders = box.list()
+    except (imaplib.IMAP4.error, AttributeError):
+        return "INBOX"
+    for line in folders or []:
+        text = line.decode("utf-8", "replace") if isinstance(line, bytes) else str(line)
+        if r"\All" in text.split(")", 1)[0]:
+            name = text.rsplit(' "/" ', 1)[-1].strip()
+            return name if name.startswith('"') else f'"{name}"'
+    return "INBOX"
+
+
 def messages(sender: str, days: int, imap=imaplib.IMAP4_SSL) -> list[EmailMessage]:
     """The emails from `sender` in the last `days` days. The mailbox is opened read-only (EXAMINE) and each
     email read with BODY.PEEK, so nothing is marked as read, moved or deleted."""
@@ -170,7 +185,7 @@ def messages(sender: str, days: int, imap=imaplib.IMAP4_SSL) -> list[EmailMessag
             # Google's answer isn't passed on: the message says what to do, and never shows the password
             raise RuntimeError(t("O Gmail recusou a palavra-passe de app: confirma-a no ⚙ → Chaves (precisa da "
                                  "verificação em dois passos).")) from None
-        box.select("INBOX", readonly=True)
+        box.select(_all_mail(box), readonly=True)
         since = _imap_date(date.today() - timedelta(days=days))
         _, found = box.search(None, "FROM", f'"{sender}"', "SINCE", since)
         out = []
