@@ -21,6 +21,7 @@ import re
 from datetime import date, timedelta
 from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
 
 from ..i18n import t
 from ..models import Job
@@ -45,6 +46,20 @@ def _date(msg: EmailMessage) -> str | None:
 def _text(msg: EmailMessage) -> str:
     part = msg.get_body(("plain",))
     return part.get_content() if part else ""
+
+
+def _trusted(msg: EmailMessage, sender: str, domain: str) -> bool:
+    """Sent by the site itself: exactly its address (not just in the name), and signed by its domain, as Gmail
+    checked (DKIM). Gmail's own Authentication-Results comes first; any an email brings with it comes after."""
+    addresses = getattr(msg["From"], "addresses", ()) if msg["From"] else ()
+    if len(addresses) != 1 or addresses[0].addr_spec.lower() != sender:
+        return False
+    results = msg.get_all("Authentication-Results") or []
+    first = str(results[0]).strip() if results else ""
+    if not first.startswith("mx.google.com"):
+        return False
+    signers = (s.lower() for s in re.findall(r"dkim=pass\s+header\.i=@([\w.-]+)", first))
+    return any(s == domain or s.endswith("." + domain) for s in signers)
 
 
 def is_linkedin_alert(msg: EmailMessage) -> bool:
@@ -103,7 +118,9 @@ def parse_indeed(msg: EmailMessage) -> list[Job]:
             key, value = ln.split(":", 1)
             fields.setdefault(key.strip(), value.strip())
     url = re.search(r"https?://\S+", fields.get("Ver oferta", "") or "")
-    if not (title and company and url):
+    host = (urlsplit(url.group(0)).hostname or "") if url else ""
+    # the link must go to Indeed: a job never points somewhere else
+    if not (title and company and url) or not (host == "indeed.com" or host.endswith(".indeed.com")):
         return []
     salary = fields.get("Salário", "")
     model = fields.get("Ambiente de trabalho", "")
@@ -177,8 +194,10 @@ def _once(jobs: list[Job]) -> list[Job]:
 # as no longer published, so an alert's jobs leave the list once its email is older than that.
 def fetch_linkedin(client, entry: dict, prefilter=None, imap=imaplib.IMAP4_SSL) -> list[Job]:
     found = messages(LINKEDIN, int(entry.get("days", 30)), imap)
-    return _once([job for msg in found if is_linkedin_alert(msg) for job in parse_linkedin(msg)])
+    alerts = [msg for msg in found if _trusted(msg, LINKEDIN, "linkedin.com") and is_linkedin_alert(msg)]
+    return _once([job for msg in alerts for job in parse_linkedin(msg)])
 
 
 def fetch_indeed(client, entry: dict, prefilter=None, imap=imaplib.IMAP4_SSL) -> list[Job]:
-    return _once([job for msg in messages(INDEED, int(entry.get("days", 30)), imap) for job in parse_indeed(msg)])
+    found = messages(INDEED, int(entry.get("days", 30)), imap)
+    return _once([job for msg in found if _trusted(msg, INDEED, "indeed.com") for job in parse_indeed(msg)])

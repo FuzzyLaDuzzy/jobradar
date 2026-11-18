@@ -1,11 +1,13 @@
 From: "Indeed" <donotreply@match.indeed.com>
 Subject: Fullstack Developer - Java & Angular @ MCC Consulting
 Date: Wed, 18 Nov 2026 05:14:28 +0000
+Authentication-Results: mx.google.com; dkim=pass header.i=@match.indeed.com
+ header.s=x header.b=x; dmarc=pass (p=REJECT) header.from=match.indeed.com
 MIME-Version: 1.0
 Content-Type: multipart/alternative;
- boundary="===============0093010881285699372=="
+ boundary="===============4251081322523678600=="
 
---===============0093010881285699372==
+--===============4251081322523678600==
 Content-Type: text/plain; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 
@@ -47,7 +49,7 @@ Pol=C3=ADtica de Privacidade: https://example.com/x
 Termos: https://example.com/x
 Cancelar a rece=C3=A7=C3=A3o: https://example.com/x
 
---===============0093010881285699372==
+--===============4251081322523678600==
 Content-Type: text/html; charset="utf-8"
 Content-Transfer-Encoding: quoted-printable
 MIME-Version: 1.0
@@ -62,4 +64,4 @@ o ao n=C3=ADvel de *Backend, com Java e Spring*, como de *Frontend, com Angul=
 ar*, participando em todas as fases do ciclo de=E2=80=A6</p><p>Saber mais</p>=
 </body></html>
 
---===============0093010881285699372==--
+--===============4251081322523678600==--

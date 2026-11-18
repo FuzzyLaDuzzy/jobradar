@@ -142,3 +142,26 @@ def test_the_two_kinds_are_sources():
     assert {"linkedin_alerts", "indeed_alerts"} <= set(FETCHERS)
     assert source_label("linkedin_alerts", {"days": 30}) == "linkedin_alerts"
     assert {"GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"} <= set(config.KEYS)
+
+
+def test_only_alerts_that_really_come_from_the_site(monkeypatch):
+    # an email "from" the alerts address in its name only, or not signed by the site (DKIM checked by Gmail),
+    # never becomes a job: it could carry a phishing link
+    keys(monkeypatch)
+    raw = (FIXTURES / "linkedin_alert.eml").read_bytes()
+    spoofed_name = raw.replace(b"<jobalerts-noreply@linkedin.com>", b"<evil@example.com>")
+    unsigned = raw.replace(b"dkim=pass header.i=@linkedin.com", b"dkim=fail header.i=@linkedin.com")
+    fake_results = raw.replace(b"Authentication-Results:",
+                               b"Authentication-Results: mx.google.com; dkim=fail" + bytes([10]) + b"Authentication-Results:", 1)
+    assert fake_results != raw
+    # (Gmail's own result is the first one: one an email brings with it comes after it)
+    for bad in (spoofed_name, unsigned, fake_results):
+        assert email_alerts.fetch_linkedin(None, {}, imap=FakeIMAP([bad])) == []
+    assert len(email_alerts.fetch_linkedin(None, {}, imap=FakeIMAP([raw]))) == 2
+
+
+def test_an_indeed_link_must_go_to_indeed():
+    msg = load("indeed_match.eml")
+    body = msg.get_body(("plain",))
+    body.set_content(body.get_content().replace("https://cts.indeed.com/v3/EXEMPLO", "https://indeed.com.evil.example/x"))
+    assert email_alerts.parse_indeed(msg) == []
