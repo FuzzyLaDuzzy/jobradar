@@ -81,6 +81,11 @@ EN = {
     "recebeste por email de itjobs.pt/api.":
         "ITJobs: {message}. Check the key in .env (ITJOBS_API_KEY=..., no spaces or quotes) and that it is the "
         "one itjobs.pt/api emailed you.",
+    "Falta GMAIL_ADDRESS/GMAIL_APP_PASSWORD no .env (liga o Gmail no ⚙ → Chaves).":
+        "GMAIL_ADDRESS/GMAIL_APP_PASSWORD is missing from .env (connect Gmail in ⚙ → Keys).",
+    "Sem ligação ao Gmail.": "No connection to Gmail.",
+    "O Gmail recusou a palavra-passe de app: confirma-a no ⚙ → Chaves (precisa da verificação em dois passos).":
+        "Gmail refused the app password: check it in ⚙ → Keys (it needs 2-Step Verification).",
     "Zoho Recruit: {url} sem a lista de vagas (a página mudou?)":
         "Zoho Recruit: {url} has no job list (did the page change?)",
     # notify.py

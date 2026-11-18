@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from jobradar.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
-KEYS = ("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY")
+KEYS = ("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")
 
 
 @pytest.fixture
@@ -28,7 +28,8 @@ def test_keys_are_saved_and_never_returned(client, tmp_path):
     assert client.get("/api/keys").json() == dict.fromkeys(KEYS, False)
 
     resp = client.put("/api/keys", json={"ITJOBS_API_KEY": " new-itjobs-key ", "GEMINI_API_KEY": "AQ.gemini_key-1"})
-    assert resp.json() == {"ITJOBS_API_KEY": True, "GEMINI_API_KEY": True, "ANTHROPIC_API_KEY": False}
+    assert resp.json() == {"ITJOBS_API_KEY": True, "GEMINI_API_KEY": True, "ANTHROPIC_API_KEY": False,
+                           "GMAIL_ADDRESS": False, "GMAIL_APP_PASSWORD": False}
     assert "new-itjobs-key" not in resp.text and "gemini_key" not in resp.text
     assert env.read_text(encoding="utf-8") == (
         "# my notes\nITJOBS_API_KEY=new-itjobs-key\nOTHER=1\nGEMINI_API_KEY=AQ.gemini_key-1\n")

@@ -2,9 +2,14 @@
 
 import email
 import email.policy
+import imaplib
+from datetime import date, timedelta
 from pathlib import Path
 
-from jobradar.sources import email_alerts
+import pytest
+
+from jobradar import config
+from jobradar.sources import FETCHERS, SourceSkipped, email_alerts, source_label
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
@@ -48,3 +53,92 @@ def test_indeed_match_gives_the_job_with_salary_and_model():
     assert job.url == "https://cts.indeed.com/v3/EXEMPLO" and job.source == "indeed_alerts"
     again = email_alerts.parse_indeed(load("indeed_match.eml"))[0]
     assert again.external_id == job.external_id  # the same job in another email: the same id
+
+
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def since_text(days):
+    d = date.today() - timedelta(days=days)
+    return f"{d.day:02d}-{MONTHS[d.month - 1]}-{d.year}"
+
+
+class FakeIMAP:
+    """Stands in for imaplib.IMAP4_SSL (called with the host) and records what JobRadar asks of it."""
+
+    def __init__(self, raws, refuse=False):
+        self.raws, self.refuse = raws, refuse
+        self.host, self.selected, self.searches, self.fetches, self.logged_out = None, None, [], [], False
+
+    def __call__(self, host):
+        self.host = host
+        return self
+
+    def login(self, user, password):
+        if self.refuse:
+            raise imaplib.IMAP4.error(b"[AUTHENTICATIONFAILED] Invalid credentials (Failure)")
+        return "OK", [b"logged in"]
+
+    def select(self, mailbox="INBOX", readonly=False):
+        self.selected = (mailbox, readonly)
+        return "OK", [str(len(self.raws)).encode()]
+
+    def search(self, charset, *criteria):
+        self.searches.append(criteria)
+        return "OK", [" ".join(str(i + 1) for i in range(len(self.raws))).encode()]
+
+    def fetch(self, num, parts):
+        self.fetches.append((num, parts))
+        return "OK", [(b"1 (BODY[] {0})", self.raws[int(num) - 1]), b")"]
+
+    def logout(self):
+        self.logged_out = True
+
+
+def keys(monkeypatch):
+    monkeypatch.setenv("GMAIL_ADDRESS", "ana@example.com")
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcdefghijklmnop")
+
+
+def test_reads_only_alerts_read_only(monkeypatch):
+    keys(monkeypatch)
+    fake = FakeIMAP([(FIXTURES / "linkedin_alert.eml").read_bytes()])
+    jobs = email_alerts.fetch_linkedin(None, {"days": 30}, imap=fake)
+    assert [j.company for j in jobs] == ["KCS iT", "Decskill"]
+    assert fake.host == "imap.gmail.com" and fake.selected == ("INBOX", True)  # EXAMINE: read-only
+    assert fake.searches == [("FROM", '"jobalerts-noreply@linkedin.com"', "SINCE", since_text(30))]
+    assert fake.fetches and all("PEEK" in parts for _, parts in fake.fetches)  # nothing marked as read
+    assert fake.logged_out
+
+
+def test_a_linkedin_email_that_is_not_an_alert_is_left_out(monkeypatch):
+    keys(monkeypatch)
+    raw = (FIXTURES / "linkedin_alert.eml").read_bytes().replace(b"email_job_alert_digest_01", b"email_messages_01")
+    assert email_alerts.fetch_linkedin(None, {}, imap=FakeIMAP([raw])) == []
+
+
+def test_the_same_job_twice_is_one_job(monkeypatch):
+    keys(monkeypatch)
+    raw = (FIXTURES / "indeed_match.eml").read_bytes()
+    jobs = email_alerts.fetch_indeed(None, {"days": 30}, imap=FakeIMAP([raw, raw]))
+    assert len(jobs) == 1
+
+
+def test_refused_password_says_so_without_the_password(monkeypatch):
+    keys(monkeypatch)
+    with pytest.raises(RuntimeError) as err:
+        email_alerts.fetch_indeed(None, {}, imap=FakeIMAP([], refuse=True))
+    assert "palavra-passe de app" in str(err.value) and "abcdefghijklmnop" not in str(err.value)
+
+
+def test_without_the_keys_the_sources_skip(monkeypatch):
+    monkeypatch.delenv("GMAIL_ADDRESS", raising=False)
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+    with pytest.raises(SourceSkipped):
+        email_alerts.fetch_linkedin(None, {})
+
+
+def test_the_two_kinds_are_sources():
+    assert {"linkedin_alerts", "indeed_alerts"} <= set(FETCHERS)
+    assert source_label("linkedin_alerts", {"days": 30}) == "linkedin_alerts"
+    assert {"GMAIL_ADDRESS", "GMAIL_APP_PASSWORD"} <= set(config.KEYS)

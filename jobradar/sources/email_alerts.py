@@ -11,13 +11,20 @@ those emails (read-only, nothing marked as read) and never opens a LinkedIn or I
 
 from __future__ import annotations
 
+import email
+import email.policy
 import hashlib
 import html
+import imaplib
+import os
 import re
+from datetime import date, timedelta
 from email.message import EmailMessage
 from email.utils import parsedate_to_datetime
 
+from ..i18n import t
 from ..models import Job
+from .base import SourceSkipped
 
 LINKEDIN = "jobalerts-noreply@linkedin.com"
 INDEED = "donotreply@match.indeed.com"
@@ -107,3 +114,71 @@ def parse_indeed(msg: EmailMessage) -> list[Job]:
     return [Job(source="indeed_alerts", external_id=uid, company=company, title=title, location=location,
                 url=url.group(0), posted_at=_date(msg), description=description,
                 contract=fields.get("Tipo de oferta", ""), work_model=work_model)]
+
+
+# --- reading Gmail: read-only, only the alert senders, the last `days` days ---------------------------------
+
+HOST = "imap.gmail.com"
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def _imap_date(day: date) -> str:
+    """An IMAP date ("18-Nov-2026"), the same whatever the system's language."""
+    return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
+
+
+def messages(sender: str, days: int, imap=imaplib.IMAP4_SSL) -> list[EmailMessage]:
+    """The emails from `sender` in the last `days` days. The mailbox is opened read-only (EXAMINE) and each
+    email read with BODY.PEEK, so nothing is marked as read, moved or deleted."""
+    address, password = os.environ.get("GMAIL_ADDRESS", ""), os.environ.get("GMAIL_APP_PASSWORD", "")
+    if not (address and password):
+        raise SourceSkipped(t("Falta GMAIL_ADDRESS/GMAIL_APP_PASSWORD no .env (liga o Gmail no ⚙ → Chaves)."))
+    try:
+        box = imap(HOST)
+    except OSError as exc:
+        raise RuntimeError(t("Sem ligação ao Gmail.")) from exc
+    try:
+        try:
+            box.login(address, password)
+        except imaplib.IMAP4.error:
+            # Google's answer isn't passed on: the message says what to do, and never shows the password
+            raise RuntimeError(t("O Gmail recusou a palavra-passe de app: confirma-a no ⚙ → Chaves (precisa da "
+                                 "verificação em dois passos).")) from None
+        box.select("INBOX", readonly=True)
+        since = _imap_date(date.today() - timedelta(days=days))
+        _, found = box.search(None, "FROM", f'"{sender}"', "SINCE", since)
+        out = []
+        for num in (found[0] or b"").split():
+            _, data = box.fetch(num, "(BODY.PEEK[])")
+            raw = next((part[1] for part in data if isinstance(part, tuple)), None)
+            if raw:
+                out.append(email.message_from_bytes(raw, policy=email.policy.default))
+        return out
+    except OSError as exc:
+        raise RuntimeError(t("Sem ligação ao Gmail.")) from exc
+    finally:
+        try:
+            box.logout()
+        except (OSError, imaplib.IMAP4.error):
+            pass
+
+
+def _once(jobs: list[Job]) -> list[Job]:
+    """The same job in several emails: the first one."""
+    seen, out = set(), []
+    for job in jobs:
+        if job.external_id not in seen:
+            seen.add(job.external_id)
+            out.append(job)
+    return out
+
+
+# Each search reads the same window (30 days by default): refresh marks a source's jobs that don't come back
+# as no longer published, so an alert's jobs leave the list once its email is older than that.
+def fetch_linkedin(client, entry: dict, prefilter=None, imap=imaplib.IMAP4_SSL) -> list[Job]:
+    found = messages(LINKEDIN, int(entry.get("days", 30)), imap)
+    return _once([job for msg in found if is_linkedin_alert(msg) for job in parse_linkedin(msg)])
+
+
+def fetch_indeed(client, entry: dict, prefilter=None, imap=imaplib.IMAP4_SSL) -> list[Job]:
+    return _once([job for msg in messages(INDEED, int(entry.get("days", 30)), imap) for job in parse_indeed(msg)])

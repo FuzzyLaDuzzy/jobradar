@@ -1,6 +1,6 @@
 """Source connectors. Each `fetch(client, entry, prefilter)` returns a list of Jobs."""
 
-from . import (balancasmarques, bamboohr, breezy, eurotux, greenhouse, iefp, itjobs, landingjobs, lever, netempregos, randstad, recruitee, sapo, smartrecruiters,
+from . import (balancasmarques, bamboohr, breezy, email_alerts, eurotux, greenhouse, iefp, itjobs, landingjobs, lever, netempregos, randstad, recruitee, sapo, smartrecruiters,
                successfactors, sysmatch, teamtailor, workable, workday, workinbraga, zohorecruit)
 from .. import levels
 from .base import SourceSkipped, make_client
@@ -28,6 +28,8 @@ FETCHERS = {
     "workable": workable.fetch,
     "workinbraga": workinbraga.fetch,
     "iefp": iefp.fetch,
+    "linkedin_alerts": email_alerts.fetch_linkedin,
+    "indeed_alerts": email_alerts.fetch_indeed,
 }
 
 # Which config field names each entry (used in the source label).
@@ -54,6 +56,8 @@ LABEL_FIELD = {
     "workable": None,
     "workinbraga": None,
     "iefp": None,
+    "linkedin_alerts": None,
+    "indeed_alerts": None,
 }
 
 REQUIRED_FIELDS = {
@@ -79,6 +83,8 @@ REQUIRED_FIELDS = {
     "workable": [],
     "workinbraga": [],
     "iefp": [],
+    "linkedin_alerts": [],
+    "indeed_alerts": [],
 }
 
 

@@ -186,7 +186,8 @@ def test_changing_locations_hides_old_jobs_but_keeps_tracked_ones(client):
 def test_config_roundtrip_and_validation(client):
     data = client.get("/api/config").json()
     assert "BoschGroup" in data["yaml"]
-    assert data["keys"] == {"ITJOBS_API_KEY": False, "GEMINI_API_KEY": False, "ANTHROPIC_API_KEY": False}
+    assert data["keys"] == {"ITJOBS_API_KEY": False, "GEMINI_API_KEY": False, "ANTHROPIC_API_KEY": False,
+                            "GMAIL_ADDRESS": False, "GMAIL_APP_PASSWORD": False}
 
     bad = client.put("/api/config", json={"yaml": "search: [1, 2"})
     assert bad.status_code == 400 and "YAML" in bad.json()["detail"]

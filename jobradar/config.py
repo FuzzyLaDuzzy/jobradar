@@ -279,7 +279,7 @@ def set_language(language: str, path: Path | str = DEFAULT_CONFIG) -> dict:
     return save_text(new if found else f"{line}\n{text}", path)
 
 
-KEYS = ("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY")
+KEYS = ("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")
 ENV_EXAMPLE = EXAMPLE.parent / ".env.example"
 
 
