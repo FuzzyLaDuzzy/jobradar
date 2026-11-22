@@ -415,6 +415,7 @@ const EN = {
   "Ajustes ao CV": "CV adjustments",
   // watched pages
   "Páginas vigiadas": "Watched pages",
+  "A escrita foi interrompida: carrega em «Outra versão».": "The writing was interrupted: press “Another version”.",
   "páginas vigiadas": "watched pages",
   "1 página vigiada": "1 watched page",
   "{n} páginas vigiadas": "{n} watched pages",
@@ -473,7 +474,8 @@ const BLISS_GREETING = () => ({ role: "bliss", text: "", local: true, greeting: 
 function loadBliss() {
   try {
     const saved = JSON.parse(localStorage.getItem(BLISS_KEY) || "[]");
-    return Array.isArray(saved) ? saved : [];
+    // a text being written when the app closed was saved empty: it says so, with "Another version"
+    return Array.isArray(saved) ? saved.map((m) => (m.write && !m.text && !m.error ? { ...m, error: true, interrupted: true } : m)) : [];
   } catch {
     return [];
   }
@@ -1590,7 +1592,13 @@ createApp({
     },
 
     blissText(m) {
+      if (m.interrupted) return this.t("A escrita foi interrompida: carrega em «Outra versão».");
       return m.greeting ? this.t("Olá! Sou o Bliss, o assistente do JobRadar, criado por Flávio Silva. Pergunta-me o que quiseres sobre a tua procura de emprego ou sobre a app.") : m.text;
+    },
+
+    // the greeting's suggestions stay until you write something: a summary that comes after it doesn't hide them
+    showSuggestions(i) {
+      return this.bliss.messages.slice(i + 1).every((m) => m.summary);
     },
 
     // the card of an action Bliss proposes: what Confirm will do, in words
@@ -1712,7 +1720,7 @@ createApp({
       }
       const m = into || this.bliss.messages[this.bliss.messages.length - 1]; // the reactive one
       const kept = into && !into.error && into.text; // "Another version" that fails keeps the text it had
-      Object.assign(m, { writing: true, error: false });
+      Object.assign(m, { writing: true, error: false, interrupted: false });
       this.scrollBliss();
       try {
         // the server knows the job even when the list no longer shows it, and answers 404 when it's gone

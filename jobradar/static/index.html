@@ -653,7 +653,7 @@
             {{ speaking === m ? '⏹' : '🔊' }}
             <span v-if="speaking === m" class="bliss-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
           </button>
-          <div class="bliss-suggestions" v-if="m.greeting && i === bliss.messages.length - 1">
+          <div class="bliss-suggestions" v-if="m.greeting && showSuggestions(i)">
             <button v-for="s in blissSuggestions" :key="s" class="btn" @click="sendBliss(s)" :disabled="bliss.busy">{{ s }}</button>
           </div>
         </div>
