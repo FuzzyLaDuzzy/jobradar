@@ -33,3 +33,12 @@ def test_discover_finds_boards_of_companies_in_the_area(tmp_path, make_client):
     # outside the area, or already a source: not probed
     assert not any("lisbon" in h or "bosch" in h for h in hosts)
     assert any("f3m" in h for h in hosts)  # names given on the command line are probed too
+
+
+def test_factorial_companies_can_be_found_and_followed():
+    from jobradar import discover
+    url, count = discover.PROBES["factorial"]
+    assert url.format(slug="peekhealth") == "https://peekhealth.factorialhr.pt/"
+    page = "<li class='job-offer-item w-full'></li><li class='job-offer-item w-full'></li>"
+    assert count(type("R", (), {"text": page})()) == 2
+    assert discover.entry("factorial", "Peek Health", "peekhealth") == {"company": "peekhealth", "name": "Peek Health"}

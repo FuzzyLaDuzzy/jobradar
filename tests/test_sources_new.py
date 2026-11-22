@@ -1,6 +1,6 @@
 """Recruitee (Mercedes-Benz.io), Zoho Recruit (Edigma), Eurotux, Teamtailor (Nutrium), Balanças Marques (with SDILAB),
 Workable (search by place), Work in Braga, IEFP (internships), Greenhouse (Sword Health), Sapo Emprego and
-Breezy (Critical Software), from real answers cut down to a few fields."""
+Breezy (Critical Software) and Factorial (Forte Store, Peek Health), from real answers cut down to a few fields."""
 
 import html
 import json
@@ -8,7 +8,7 @@ import json
 import httpx
 import pytest
 
-from jobradar.sources import (balancasmarques, breezy, eurotux, greenhouse, iefp, recruitee, sapo, smartrecruiters, teamtailor,
+from jobradar.sources import (balancasmarques, breezy, eurotux, factorial, greenhouse, iefp, recruitee, sapo, smartrecruiters, teamtailor,
                               with_area, workable, workinbraga, zohorecruit)
 
 # --- Recruitee ---------------------------------------------------------------
@@ -577,3 +577,93 @@ def test_sapo_names_the_grupo_jpm_brand_in_the_title_as_the_company():
     assert one("Agentic Development Engineer (AI-Native Engineering)") == (
         "Grupo JPM", "Agentic Development Engineer (AI-Native Engineering)")  # no brand named: the group
     assert one("SAP - Basis Consultant", company="Dellent") == ("Dellent", "SAP - Basis Consultant")  # others untouched
+
+
+# --- Factorial (Forte Store, Peek Health) ------------------------------------------------------------------
+
+def _fac_card(slug, title, place, remote="false"):
+    return (f"<li class='job-offer-item w-full' data-contract-type='other' data-controller='job-postings' "
+            f"data-is-remote='{remote}' data-job-postings-url='https://fortestore.factorialhr.pt/job_posting/{slug}' "
+            f"data-location-key='city:{place}' role='button'> <div class='mb-4'><div class='md:flex'> "
+            f"<span class='md:w-3/6'> <div >{title} </div></span> <div class='flex-grow md:w-1/6'> <div >Local </div></div>"
+            f" <a href='https://fortestore.factorialhr.pt/job_posting/{slug}'>Candidate-se agora </a></div></div></li>")
+
+
+FACTORIAL_LIST = ("<html><body><div class='topNav'><a href=\"/\"><img class=\"topNav__logo\" alt=\"Forte Store logo\" "
+                  "src=\"https://api.factorialhr.com/logo.png\" /></a></div><ul>"
+                  + _fac_card("software-developer-321613", "Software Developer", "merelim s&#xE3;o pedro")
+                  + _fac_card("colaborador-armazem-235597", "Colaborador Armaz&#xE9;m", "merelim s&#xE3;o pedro")
+                  + _fac_card("candidatura-espontanea-100001", "Candidatura espont&#xE2;nea", "braga")
+                  + _fac_card("frontend-developer-100002", "Frontend Developer", "remote", remote="true")
+                  + "</ul></body></html>")
+
+FACTORIAL_DETAIL = (
+    "<h1 class=\"text-xl2 font-bold\">Software Developer </h1></div> </div> </div>"
+    "<div class='pl-4 pr-4 block w-full sm:hidden'> <div class='mb-8'><ul>"
+    "<li class='flex items-center border-b'> <span class='m-1'> </span> <span class='inline-block align-middle mr-2 ml-2'>Sem termo </span> </li>"
+    "<li class='flex items-center border-b'> <span class='m-1'> </span> <span class='inline-block align-middle mr-2 ml-2'>Tempo integral </span> </li>"
+    "<li class='flex items-center border-b'> <span class='self-start m-1'> </span> <span class='inline-block align-middle mr-2 ml-2'>H&#xED;brido (Braga, Portugal) </span> </li>"
+    "<li class='flex items-center border-b'> <span class='m-1'> </span> <span class='inline-block align-middle mr-2 ml-2'>Engineering </span> </li>"
+    "</ul> </div> </div> <div class='pl-4 pr-4 block w-full sm:block sm:w-7/12'> <div class='styledText'>"
+    "<p>A tecnologia &#xE9; um dos pilares que suporta o nosso crescimento.</p><ul><li>PHP com Laravel</li><li>MySQL</li></ul>"
+    "</div> <div class='flex flex-wrap justify-center'> <a class='buttonThemed' href='/apply/software-developer-321613'>Candidate-se agora </a>"
+    "</div></div>")
+
+
+def test_factorial_lists_the_jobs_and_reads_the_kept_ones(make_client):
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        assert request.url.host == "fortestore.factorialhr.pt"
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else FACTORIAL_DETAIL)
+
+    jobs = factorial.fetch(make_client(handler), {"company": "fortestore"},
+                           prefilter=lambda job: "Developer" in job.title)
+    # the spontaneous application is not a job; the warehouse job keeps its list data (no page read for it)
+    assert [j.title for j in jobs] == ["Software Developer", "Colaborador Armazém", "Frontend Developer"]
+    assert seen == ["/", "/job_posting/software-developer-321613", "/job_posting/frontend-developer-100002"]
+    job = jobs[0]
+    assert (job.uid, job.company, job.url) == ("factorial:fortestore:321613", "Forte Store",
+                                                "https://fortestore.factorialhr.pt/job_posting/software-developer-321613")
+    assert (job.location, job.work_model, job.contract) == ("Braga, Portugal", "hybrid", "Sem termo, Tempo integral")
+    assert job.posted_at is None  # Factorial shows no date
+    assert job.description == "A tecnologia é um dos pilares que suporta o nosso crescimento.\nPHP com Laravel\nMySQL"
+    assert (jobs[1].location, jobs[1].work_model) == ("Merelim São Pedro", "")  # from the list: the card's city
+
+
+def test_factorial_name_and_own_domain_come_from_the_entry(make_client):
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else FACTORIAL_DETAIL)
+
+    jobs = factorial.fetch(make_client(handler), {"company": "peekhealth", "name": "Peek Health",
+                                                  "url": "https://careers.peekmed.com/"}, prefilter=lambda job: False)
+    assert set(hosts) == {"careers.peekmed.com"} and jobs[0].company == "Peek Health"
+    assert jobs[0].url == "https://fortestore.factorialhr.pt/job_posting/software-developer-321613"  # as the page links it
+    assert jobs[2].work_model == "remote"  # data-is-remote on the card
+
+
+def test_factorial_a_parish_on_the_card_doesnt_cut_the_job(make_client):
+    # Forte Store's card says only "Merelim São Pedro", a parish of Braga: the page says the rest
+    from jobradar.filters import quick_reject
+
+    def handler(request):
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else FACTORIAL_DETAIL)
+
+    search = {"locations": ["braga"], "title_keywords": ["developer"]}
+    jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: quick_reject(j, search) is None)
+    assert jobs[0].location == "Braga, Portugal" and quick_reject(jobs[0], search) is None
+
+
+def test_factorial_reads_a_plain_place_under_the_title(make_client):
+    # Forte Store's page: no work model, the place alone ("Merelim São Pedro , Braga, Portugal")
+    detail = FACTORIAL_DETAIL.replace("Sem termo ", "Outro ").replace("H&#xED;brido (Braga, Portugal) ", "Merelim S&#xE3;o Pedro , Braga, Portugal ")
+
+    def handler(request):
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else detail)
+
+    [job] = [j for j in factorial.fetch(make_client(handler), {"company": "fortestore"}) if j.title == "Software Developer"]
+    assert (job.location, job.work_model, job.contract) == ("Merelim São Pedro, Braga, Portugal", "", "Outro, Tempo integral")

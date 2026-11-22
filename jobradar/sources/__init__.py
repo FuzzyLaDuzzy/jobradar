@@ -1,6 +1,6 @@
 """Source connectors. Each `fetch(client, entry, prefilter)` returns a list of Jobs."""
 
-from . import (balancasmarques, bamboohr, breezy, eurotux, greenhouse, iefp, itjobs, landingjobs, lever, netempregos, randstad, recruitee, sapo, smartrecruiters,
+from . import (balancasmarques, bamboohr, breezy, eurotux, factorial, greenhouse, iefp, itjobs, landingjobs, lever, netempregos, randstad, recruitee, sapo, smartrecruiters,
                successfactors, sysmatch, teamtailor, workable, workday, workinbraga, zohorecruit)
 from .. import levels
 from .base import SourceSkipped, make_client
@@ -15,6 +15,7 @@ FETCHERS = {
     "recruitee": recruitee.fetch,
     "zohorecruit": zohorecruit.fetch,
     "teamtailor": teamtailor.fetch,
+    "factorial": factorial.fetch,
     "greenhouse": greenhouse.fetch,
     "breezy": breezy.fetch,
     "itjobs": itjobs.fetch,
@@ -41,6 +42,7 @@ LABEL_FIELD = {
     "recruitee": "company",
     "zohorecruit": "name",
     "teamtailor": "company",
+    "factorial": "company",
     "greenhouse": "company",
     "breezy": "company",
     "itjobs": None,
@@ -66,6 +68,7 @@ REQUIRED_FIELDS = {
     "recruitee": ["company"],
     "zohorecruit": ["name", "url"],
     "teamtailor": ["company"],
+    "factorial": ["company"],
     "greenhouse": ["company"],
     "breezy": ["company"],
     "itjobs": [],

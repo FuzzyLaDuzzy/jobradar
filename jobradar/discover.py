@@ -36,6 +36,7 @@ PROBES = {
     "personio": ("https://{slug}.jobs.personio.de/xml", lambda r: r.text.count("<position>")),
     "breezy": ("https://{slug}.breezy.hr/json", lambda r: len(r.json()) if isinstance(r.json(), list) else 0),
     "teamtailor": ("https://{slug}.teamtailor.com/jobs.rss", lambda r: r.text.count("<item>")),
+    "factorial": ("https://{slug}.factorialhr.pt/", lambda r: r.text.count("job-offer-item")),
 }
 # platforms JobRadar already reads: their entry under `sources:` in config.yaml
 ENTRIES = {
@@ -44,6 +45,7 @@ ENTRIES = {
     "smartrecruiters": lambda name, slug: {"company": slug, "country": "pt"},
     "recruitee": lambda name, slug: {"company": slug, "name": name},
     "teamtailor": lambda name, slug: {"company": slug, "name": name},
+    "factorial": lambda name, slug: {"company": slug, "name": name},
     "greenhouse": lambda name, slug: {"company": slug, "name": name},
     "breezy": lambda name, slug: {"company": slug, "name": name},
 }

@@ -43,6 +43,7 @@ Out of the box ([`config.example.yaml`](config.example.yaml)) it reads these job
 | **Nutrium** | Teamtailor |
 | **Coverflex** | Teamtailor |
 | **Bloq.it** | Teamtailor |
+| **Peek Health** | Factorial |
 | **Devoteam** | SmartRecruiters |
 | **Jscrambler** | SmartRecruiters |
 | **Ubiwhere** | SmartRecruiters |
@@ -74,7 +75,7 @@ LinkedIn, Indeed and Glassdoor are left out on purpose (see [Limitations](#limit
   - **Sysmatch**, **Work in Braga**, **Eurotux** and **Balanças Marques** (with SDILAB), from their jobs pages
   - **IEFP**'s professional internships (estágios profissionais) in your area's municipality, from its public search; IEFP shows the employer only to the candidates
   - **Workable**'s and **SmartRecruiters**' public job searches, in your area: every company that hires through them, even the ones you've never heard of
-  - **Company careers sites** on SmartRecruiters, Lever, Workday, SAP SuccessFactors, BambooHR, Recruitee, Zoho Recruit, Teamtailor and Greenhouse, from companies all over Portugal (Bosch, Farfetch, Accenture, Deloitte, Devoteam, Feedzai, Sword Health, Cloudflare, Celfocus… or any company you add); each keeps only the jobs in your area
+  - **Company careers sites** on SmartRecruiters, Lever, Workday, SAP SuccessFactors, BambooHR, Recruitee, Zoho Recruit, Teamtailor, Factorial and Greenhouse, from companies all over Portugal (Bosch, Farfetch, Accenture, Deloitte, Devoteam, Feedzai, Sword Health, Cloudflare, Celfocus… or any company you add); each keeps only the jobs in your area
 - **Filters** by your area, the kind of job (words the title must have, or the job titles you're after), your level (internship, junior, mid-level, senior or lead: any mix of them, or any level), excluded words and companies, job age and typical scam signs. When a source doesn't say where the job is, it looks for the city in the description; when the title names a city outside your area ("Lisbon Based", "Relocate to…"), the title wins.
 - **Scores each job from 0 to 100** from keywords (your level, your job titles, area, your skills and interests), with a penalty for jobs that ask for more years than your level (3+ for internships and junior jobs). With an AI key, an LLM also scores each new job against your profile and writes one sentence on why.
 - **Your profile from your CV** (👤): drop your CV (PDF) and the AI fills in your name, contacts, skills, education, projects, experience and the jobs you're after; check and fix anything before saving, or fill it in by hand. Everything lands in `config.yaml`, which the score, the messages and the interview prep use.
@@ -201,7 +202,7 @@ python -m jobradar discover                         # companies already seen in 
 python -m jobradar discover "Company A" "Company B" # plus these names
 ```
 
-It takes the companies that already showed up with jobs in your area (plus any names you give), checks ten careers platforms with a public API (BambooHR, Lever, SmartRecruiters, Greenhouse, Workable, Ashby, Recruitee, Personio, Breezy, Teamtailor), says whether the answer mentions your place, and prints the lines to add to `config.yaml`. Watch out for short names: they may match another company with the same name.
+It takes the companies that already showed up with jobs in your area (plus any names you give), checks eleven careers platforms with public pages (BambooHR, Lever, SmartRecruiters, Greenhouse, Workable, Ashby, Recruitee, Personio, Breezy, Teamtailor, Factorial), says whether the answer mentions your place, and prints the lines to add to `config.yaml`. Watch out for short names: they may match another company with the same name.
 
 To add a company by hand, open one of its job pages and look at the domain of the apply link:
 
@@ -215,6 +216,7 @@ To add a company by hand, open one of its job pages and look at the domain of th
 | Recruitee | `<company>.recruitee.com` (the apply links say which) | `- company: mbio`<br>`  name: Mercedes-Benz.io` |
 | Zoho Recruit | careers pages ending in `/jobs/Careers` | `- name: Edigma`<br>`  url: https://careers.edigma.com/jobs/Careers` |
 | Teamtailor | `<company>.teamtailor.com`; a site on its own domain also works (`url:`) | `- company: nutrium`<br>`  name: Nutrium` |
+| Factorial | `<company>.factorialhr.pt`; another domain also works (`url:`). Factorial shows no dates, so the age filter can't apply | `- company: peekhealth`<br>`  name: Peek Health` |
 | Greenhouse | `job-boards.greenhouse.io/<company>` | `- company: swordhealth`<br>`  name: Sword Health` |
 | Breezy HR | `<company>.breezy.hr` | `- company: critical-software`<br>`  name: Critical Software` |
 

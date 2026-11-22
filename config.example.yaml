@@ -119,6 +119,10 @@ sources:
     - company: huub
       name: HUUB
       logo: https://www.google.com/s2/favicons?domain=thehuub.io&sz=128
+  factorial:                  # https://<company>.factorialhr.pt (or `url:` for another domain); no dates
+    - company: peekhealth
+      name: Peek Health
+      logo: https://www.google.com/s2/favicons?domain=peekmed.com&sz=128
   teamtailor:                 # https://<company>.teamtailor.com (or `url:` for a site on its own domain)
     - company: nutrium
       name: Nutrium

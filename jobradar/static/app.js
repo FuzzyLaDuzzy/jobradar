@@ -485,6 +485,7 @@ const FOLLOWABLE = new Set(["itjobs", "landingjobs", "netempregos", "sapo", "wor
 const PLATFORM_NAMES = {
   smartrecruiters: "SmartRecruiters", lever: "Lever", bamboohr: "BambooHR", recruitee: "Recruitee",
   greenhouse: "Greenhouse", workable: "Workable", ashby: "Ashby", personio: "Personio", breezy: "Breezy HR", teamtailor: "Teamtailor",
+  factorial: "Factorial",
 };
 const MAX_CV_BYTES = 5 * 1024 * 1024;
 const ITEM_LISTS = ["education", "projects", "experience"];
