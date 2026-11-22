@@ -16,6 +16,7 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from .i18n import t
+from .sources.base import BrowserCheck
 from .text import strip_html
 
 BLOCKED = ("linkedin.com", "indeed.", "glassdoor.")
@@ -120,6 +121,8 @@ def _address(url: str) -> str:
         raise LinkError(t("Este link não é um endereço válido.")) from None
     if parts.scheme not in ("http", "https") or not host:
         raise LinkError(t("o link tem de começar por http:// ou https://"))
+    if parts.username or parts.password:  # it would be stored and shown as it is
+        raise LinkError(t("O link não pode ter um utilizador nem uma palavra-passe."))
     if any(name in host for name in BLOCKED):
         raise LinkError(t("Este site não deixa ler as vagas por programas: preenche os campos à mão."))
     ip = _resolve(host)
@@ -139,22 +142,27 @@ def _fetch(url: str, client: httpx.Client) -> tuple[str, str]:
         name = host + (f":{parts.port}" if parts.port else "")
         target = parts._replace(netloc=(f"[{ip}]" if ":" in ip else ip) + (f":{parts.port}" if parts.port else ""))
         # a web page, whatever the client asks the APIs for (JSON): careers sites answer that with 406 or 404
-        with client.stream("GET", target.geturl(), extensions={"sni_hostname": host},
-                           headers={"Host": name, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
-                           follow_redirects=False) as resp:
-            if resp.is_redirect:
-                url = urljoin(url, resp.headers.get("location", ""))
-                continue
-            resp.raise_for_status()
-            if int(resp.headers.get("content-length") or 0) > MAX_BYTES:
-                raise LinkError(t("A página é grande demais para ler."))
-            chunks, total = [], 0
-            for chunk in resp.iter_bytes():
-                total += len(chunk)
-                if total > MAX_BYTES:
+        try:
+            with client.stream("GET", target.geturl(), extensions={"sni_hostname": host},
+                               headers={"Host": name, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
+                               follow_redirects=False) as resp:
+                if resp.is_redirect:
+                    url = urljoin(url, resp.headers.get("location", ""))
+                    continue
+                resp.raise_for_status()
+                if int(resp.headers.get("content-length") or 0) > MAX_BYTES:
                     raise LinkError(t("A página é grande demais para ler."))
-                chunks.append(chunk)
-            return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace"), url
+                chunks, total = [], 0
+                for chunk in resp.iter_bytes():
+                    total += len(chunk)
+                    if total > MAX_BYTES:
+                        raise LinkError(t("A página é grande demais para ler."))
+                    chunks.append(chunk)
+                return b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace"), url
+        except BrowserCheck:
+            # the sources' message names the address connected to (an IP here) and talks of a source
+            raise LinkError(t("Este site pede uma verificação de browser (proteção contra robôs), que o JobRadar "
+                              "não contorna: abre-o no browser.")) from None
     raise LinkError(t("O link redireciona vezes demais."))
 
 

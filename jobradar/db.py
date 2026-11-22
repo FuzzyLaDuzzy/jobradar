@@ -383,9 +383,14 @@ class Database:
         return [r["name"] for r in rows]
 
     def add_watched(self, name: str, url: str) -> dict:
+        """The page, added unless it's watched already (the same address with or without a final "/")."""
         with self._lock:
-            self.conn.execute("INSERT OR IGNORE INTO watched_pages (url, name) VALUES (?, ?)", (url, name))
-            self.conn.commit()
+            row = self.conn.execute("SELECT url FROM watched_pages WHERE rtrim(url, '/') = rtrim(?, '/')",
+                                    (url,)).fetchone()
+            if row is None:
+                self.conn.execute("INSERT INTO watched_pages (url, name) VALUES (?, ?)", (url, name))
+                self.conn.commit()
+            url = row["url"] if row else url
         return next(p for p in self.watched_pages() if p["url"] == url)
 
     def remove_watched(self, url: str) -> bool:

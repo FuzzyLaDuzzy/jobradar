@@ -143,3 +143,21 @@ def test_the_request_goes_to_the_address_that_was_checked():
     # no second lookup in between (DNS rebinding): the IP, with the site's name for the server and the certificate
     assert seen == [("93.184.215.14", "careers.acme.pt:8443", "careers.acme.pt")]
     assert job["url"] == "https://careers.acme.pt:8443/jobs/42"
+
+
+def test_a_browser_check_is_a_clear_error_not_a_crash():
+    # the sources' client turns a bot-check page into a BrowserCheck naming "this source" and the address it
+    # connected to (an IP here): for a link or a watched page, a plain message instead (it was a 500 on + Add job)
+    from jobradar.sources.base import make_client
+
+    def handler(request):
+        return httpx.Response(403, headers={"cf-mitigated": "challenge"}, text="Just a moment...")
+
+    with make_client(transport=httpx.MockTransport(handler)) as c, pytest.raises(link.LinkError) as err:
+        link.read("https://x.pt/jobs/1", c)
+    assert "verificação de browser" in str(err.value) and "93.184" not in str(err.value) and "fonte" not in str(err.value)
+
+
+def test_an_address_with_a_user_and_password_is_refused():
+    with pytest.raises(link.LinkError):
+        link._address("https://ana:segredo@x.pt/careers")

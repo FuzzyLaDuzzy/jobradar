@@ -260,3 +260,27 @@ def test_pages_api_marks_the_new_lines_with_the_persons_words(tmp_path, monkeypa
                  lines=["a"], added=["Junior Backend Developer", "Atualizado a 18/11"], relevant=True)
     [page] = tc.get("/api/pages").json()
     assert page["hits"] == ["Junior Backend Developer"] and page["relevant"]
+
+
+def test_the_same_page_with_or_without_a_final_slash_is_watched_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(link, "_resolve", lambda host: "93.184.216.34")
+    tc = app_client(tmp_path)
+    first = tc.post("/api/pages", json={"name": "F3M", "url": "https://recrutamento.f3m.pt/carreiras/"}).json()
+    again = tc.post("/api/pages", json={"name": "F3M bis", "url": "https://recrutamento.f3m.pt/carreiras"})
+    assert again.status_code == 200 and again.json()["url"] == first["url"] and "lines" not in again.json()
+    assert len(tc.get("/api/pages").json()) == 1
+    assert tc.post("/api/pages", json={"name": "X", "url": "https://ana:segredo@x.pt/"}).status_code == 400
+
+
+def test_the_progress_bar_waits_for_the_watched_pages(tmp_path, monkeypatch, cfg):
+    db = Database(tmp_path / "t.db")
+    db.add_watched("F3M", "https://f3m.pt/")
+    checked = []
+    monkeypatch.setattr(watch, "check_pages", lambda *args, **kwargs: checked.append(True) or [])
+    calls = []
+    run_refresh(cfg, db, client=SimpleNamespace(), fetchers={"lever": lambda c, e, prefilter=None: []},
+                on_progress=lambda s: calls.append((list(s["sources"]), list(s["done"]), bool(checked))))
+    assert all("watch" in sources for sources, _, _ in calls)  # the same total from start to end
+    sources_read = [c for c in calls if set(c[0]) - {"watch"} <= set(c[1])]
+    assert sources_read[0][1].count("watch") == 0 and not sources_read[0][2]  # the sources read, the pages not yet
+    assert "watch" in calls[-1][1] and calls[-1][2]  # done only once the pages are read

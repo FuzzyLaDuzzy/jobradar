@@ -78,8 +78,17 @@ def run_refresh(
     def prefilter(job: Job) -> bool:
         return quick_reject(job, search) is None
 
+    # the watched pages are read after the sources: one more step in the progress bar, done only once they're read
+    watching = ["watch"] if on_progress and db.watched_pages() else []
+    last: dict = {"sources": [], "done": []}
+
+    def progress(state: dict) -> None:
+        last.update(state)
+        on_progress({"sources": state["sources"] + watching, "done": list(state["done"])})
+
     try:
-        for kind, entry, started, finished, jobs in _fetch_all(cfg, client, fetchers, prefilter, on_progress):
+        for kind, entry, started, finished, jobs in _fetch_all(cfg, client, fetchers, prefilter,
+                                                                 progress if on_progress else None):
             label = source_label(kind, entry)
             summary = dict(source=label, started_at=started, fetched=0, kept=0, new=0)
             if isinstance(jobs, SourceSkipped):
@@ -122,6 +131,8 @@ def run_refresh(
             watch.check_pages(db, cfg, client, _now())
         except Exception:  # never let them break a search
             log.exception("Falhou a leitura das páginas vigiadas")
+        if watching:
+            on_progress({"sources": last["sources"] + watching, "done": list(last["done"]) + watching})
     finally:
         if own_client:
             client.close()

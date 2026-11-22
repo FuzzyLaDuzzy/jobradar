@@ -3,7 +3,7 @@ const { createApp } = Vue;
 const STORAGE_KEY = "jobradar.filters";
 const SOURCE_NAMES = {
   itjobs: "ITJobs", sysmatch: "Sysmatch", landingjobs: "Landing.jobs", netempregos: "Net-Empregos", sapo: "Sapo Emprego", randstad: "Randstad",
-  manual: "Adicionada por ti", balancasmarques: "Balanças Marques", workable: "Workable", workinbraga: "Work in Braga",
+  manual: "Adicionada por ti", watch: "páginas vigiadas", balancasmarques: "Balanças Marques", workable: "Workable", workinbraga: "Work in Braga",
   smartrecruiters_search: "SmartRecruiters", iefp: "IEFP",
 };
 const WORK_MODELS = { remote: "Remoto", hybrid: "Híbrido", "on-site": "Presencial", onsite: "Presencial" };
@@ -415,6 +415,7 @@ const EN = {
   "Ajustes ao CV": "CV adjustments",
   // watched pages
   "Páginas vigiadas": "Watched pages",
+  "páginas vigiadas": "watched pages",
   "1 página vigiada": "1 watched page",
   "{n} páginas vigiadas": "{n} watched pages",
   " · {n} mudaram": " · {n} changed",

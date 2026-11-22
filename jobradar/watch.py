@@ -30,7 +30,6 @@ TITLE_MAX = 80  # characters: a longer line is a paragraph, not a job's title
 # footer don't change, so they bring no new lines
 _HIDDEN = re.compile(r"<(script|style|noscript|nav)\b[^>]*>.*?</\1\s*>", re.S | re.I)
 _BLOCK = re.compile(r"<(?:/?(?:p|li|div|h\d|td|tr|section|article|ul|ol|table)\b[^>]*|br\s*/?)>", re.I)
-_NO_WORDS = re.compile(r"[\d\s/.,:;\-–()%€$©]+")  # numbers, dates, punctuation
 
 
 def page_lines(page: str) -> list[str]:
@@ -39,7 +38,7 @@ def page_lines(page: str) -> list[str]:
     text = strip_html(_BLOCK.sub("\n", _HIDDEN.sub(" ", page)))
     seen, out = set(), []
     for line in text.splitlines():
-        if len(re.findall(r"[^\W\d_]", line)) < 3 or _NO_WORDS.fullmatch(line) or line in seen:
+        if len(re.findall(r"[^\W\d_]", line)) < 3 or line in seen:
             continue
         seen.add(line)
         out.append(line)

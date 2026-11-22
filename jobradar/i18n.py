@@ -20,6 +20,9 @@ EN = {
     "não deu para ler o robots.txt do site: a página fica por ler": "couldn't read the site's robots.txt: the page isn't read",
     "Erro inesperado ao ler a página.": "Unexpected error reading the page.",
     "Este link não é um endereço válido.": "This link isn't a valid address.",
+    "O link não pode ter um utilizador nem uma palavra-passe.": "The link can't have a user name or a password.",
+    "Este site pede uma verificação de browser (proteção contra robôs), que o JobRadar não contorna: abre-o no browser.":
+        "This site asks for a browser check (a protection against robots), which JobRadar doesn't get around: open it in your browser.",
     "Não foi possível encontrar o site {host} (sem rede ou nome errado).": "Couldn't find the site {host} (no network, or a wrong name).",
     "1 página de carreiras mudou": "1 careers page changed",
     "{n} páginas de carreiras mudaram": "{n} careers pages changed",

@@ -319,7 +319,9 @@ def create_app(
             link._address(body.url.strip())  # a web page on the internet, never this computer or the home network
         except link.LinkError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return db.add_watched(body.name.strip(), body.url.strip())
+        page = db.add_watched(body.name.strip(), body.url.strip())
+        del page["lines"]  # the page's text: big, and only the search needs it
+        return page
 
     @app.delete("/api/pages")
     def unwatch_page(url: str):
