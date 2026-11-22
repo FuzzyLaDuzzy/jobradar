@@ -20,9 +20,10 @@ from .db import Database
 from .filters import location_status
 from .i18n import t
 from .models import Job
+from .sources import factorial
 from .text import normalize
 
-# platform: (URL to probe, how many jobs its answer lists)
+# platform: (URL to probe, how many jobs its answer lists[, headers the request needs])
 PROBES = {
     "bamboohr": ("https://{slug}.bamboohr.com/careers/list", lambda r: len(r.json().get("result") or [])),
     "lever": ("https://api.lever.co/v0/postings/{slug}?mode=json",
@@ -36,7 +37,8 @@ PROBES = {
     "personio": ("https://{slug}.jobs.personio.de/xml", lambda r: r.text.count("<position>")),
     "breezy": ("https://{slug}.breezy.hr/json", lambda r: len(r.json()) if isinstance(r.json(), list) else 0),
     "teamtailor": ("https://{slug}.teamtailor.com/jobs.rss", lambda r: r.text.count("<item>")),
-    "factorial": ("https://{slug}.factorialhr.pt/", lambda r: r.text.count("job-offer-item")),
+    "factorial": ("https://{slug}.factorialhr.pt/", lambda r: len(factorial.parse_list(r.text, "")),
+                  {"Accept": "text/html"}),
 }
 # platforms JobRadar already reads: their entry under `sources:` in config.yaml
 ENTRIES = {
@@ -90,9 +92,9 @@ def probe(client: httpx.Client, name: str, pause: float, places: list[str] = ())
     """(name, platform, slug, jobs, the first of your places its answer mentions, or None)"""
     found = []
     for slug in slugs(name):
-        for kind, (url, count) in PROBES.items():
+        for kind, (url, count, *headers) in PROBES.items():
             try:
-                resp = client.get(url.format(slug=slug))
+                resp = client.get(url.format(slug=slug), headers=headers[0] if headers else None)
                 jobs = count(resp) if resp.status_code == 200 else 0
             except (httpx.HTTPError, ValueError, AttributeError):
                 jobs = 0  # unknown company: 404, a marketing page instead of JSON, no such host...

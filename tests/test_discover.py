@@ -37,8 +37,29 @@ def test_discover_finds_boards_of_companies_in_the_area(tmp_path, make_client):
 
 def test_factorial_companies_can_be_found_and_followed():
     from jobradar import discover
-    url, count = discover.PROBES["factorial"]
-    assert url.format(slug="peekhealth") == "https://peekhealth.factorialhr.pt/"
-    page = "<li class='job-offer-item w-full'></li><li class='job-offer-item w-full'></li>"
-    assert count(type("R", (), {"text": page})()) == 2
+    url, count, headers = discover.PROBES["factorial"]
+    assert url.format(slug="peekhealth") == "https://peekhealth.factorialhr.pt/" and headers == {"Accept": "text/html"}
+    page = ("<li class='job-offer-item w-full' data-job-postings-url='https://x.factorialhr.pt/job_posting/dev-1'>"
+            "<span class='md:w-3/6'> <div >Dev </div></span></li>")
+    assert count(type("R", (), {"text": page})()) == 1
     assert discover.entry("factorial", "Peek Health", "peekhealth") == {"company": "peekhealth", "name": "Peek Health"}
+
+
+
+def test_discover_finds_a_factorial_site_asking_for_html():
+    # Factorial answers a request for JSON with a 404: discover must ask for the page
+    import httpx
+    from jobradar import discover
+    page = ("<li class='job-offer-item' data-job-postings-url='https://peekhealth.factorialhr.pt/job_posting/backend-developer-1'>"
+            "<span class='md:w-3/6'> <div >Backend Developer </div></span></li>"
+            "<li class='job-offer-item' data-job-postings-url='https://peekhealth.factorialhr.pt/job_posting/candidatura-espontanea-2'>"
+            "<span class='md:w-3/6'> <div >Candidatura espontânea </div></span></li>")
+
+    def handler(request):
+        if request.url.host == "peekhealth.factorialhr.pt" and "text/html" in request.headers.get("accept", ""):
+            return httpx.Response(200, text=page)
+        return httpx.Response(404, json={})
+
+    with httpx.Client(transport=httpx.MockTransport(handler), headers={"Accept": "application/json"}) as c:
+        found = discover.probe(c, "Peek Health", pause=0)
+    assert [(kind, slug, jobs) for _, kind, slug, jobs, _ in found] == [("factorial", "peekhealth", 1)]  # not the open application

@@ -667,3 +667,57 @@ def test_factorial_reads_a_plain_place_under_the_title(make_client):
 
     [job] = [j for j in factorial.fetch(make_client(handler), {"company": "fortestore"}) if j.title == "Software Developer"]
     assert (job.location, job.work_model, job.contract) == ("Merelim São Pedro, Braga, Portugal", "", "Outro, Tempo integral")
+
+
+
+def test_factorial_a_remote_card_still_has_its_page_read(make_client):
+    # the card's "remote" with no place yet looked "outside the zone" to the quick filter: the page wasn't read
+    from jobradar.filters import quick_reject
+    listing = FACTORIAL_LIST.replace("frontend-developer-100002' data-location-key='city:remote'",
+                                     "frontend-developer-100002' data-location-key='city:merelim s&#xE3;o pedro'")
+    detail = FACTORIAL_DETAIL.replace("H&#xED;brido (Braga, Portugal) ", "Remoto (Braga, Portugal) ")
+
+    def handler(request):
+        return httpx.Response(200, text=listing if request.url.path == "/" else detail)
+
+    search = {"locations": ["braga"], "title_keywords": ["developer"]}
+    jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: quick_reject(j, search) is None)
+    [front] = [j for j in jobs if j.title == "Frontend Developer"]
+    assert front.description and (front.location, front.work_model) == ("Braga, Portugal", "remote")
+
+
+def test_factorial_a_department_with_a_comma_is_not_the_place(make_client):
+    detail = FACTORIAL_DETAIL.replace("H&#xED;brido (Braga, Portugal) </span> </li>", "</span> </li>") \
+                             .replace("Engineering ", "Research, Development ")
+
+    def handler(request):
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else detail)
+
+    [job] = [j for j in factorial.fetch(make_client(handler), {"company": "fortestore"}) if j.title == "Software Developer"]
+    assert job.location == "Merelim São Pedro"  # the card's city, not "Research, Development"
+
+
+def test_factorial_a_page_without_the_apply_button_keeps_only_the_text(make_client):
+    detail = FACTORIAL_DETAIL.split("<div class='flex flex-wrap")[0] + \
+        "</div></div><footer>Powered by Factorial</footer><script>window.dataLayer = [];</script>"
+
+    def handler(request):
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else detail)
+
+    [job] = [j for j in factorial.fetch(make_client(handler), {"company": "fortestore"}) if j.title == "Software Developer"]
+    assert "dataLayer" not in job.description and "Powered by" not in job.description
+    assert job.description.startswith("A tecnologia")
+
+
+def test_factorial_cards_without_a_link_or_with_a_relative_one(make_client):
+    listing = FACTORIAL_LIST.replace("data-job-postings-url='https://fortestore.factorialhr.pt/job_posting/colaborador-armazem-235597'",
+                                     "data-job-postings-url='/job_posting/colaborador-armazem-235597'") \
+                            .replace("data-job-postings-url='https://fortestore.factorialhr.pt/job_posting/frontend-developer-100002'", "") \
+                            .replace("<div >Software Developer </div>", "<div ><b>Software</b> Developer </div>")
+
+    def handler(request):
+        return httpx.Response(200, text=listing if request.url.path == "/" else FACTORIAL_DETAIL)
+
+    jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: False)
+    assert [j.title for j in jobs] == ["Software Developer", "Colaborador Armazém"]  # no link: no job; no tags
+    assert jobs[1].url == "https://fortestore.factorialhr.pt/job_posting/colaborador-armazem-235597"
