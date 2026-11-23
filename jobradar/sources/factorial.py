@@ -118,15 +118,17 @@ def fetch(client: httpx.Client, entry: dict, prefilter: Prefilter = None, max_de
     read = 0
     for card in parse_list(resp.text, company, entry.get("name") or "", base):
         job = card.job
-        # by title: no page for the shop or the warehouse jobs. Above max_details a job keeps the card's city,
-        # which may be a parish the zone check doesn't know
-        if read < max_details and (prefilter is None or prefilter(job)):
+        wanted = prefilter is None or prefilter(job)  # by title: no page for the shop or the warehouse jobs
+        if wanted and read < max_details:
             read += 1
             try:
                 _fill_detail(client, job, card.city)
             except httpx.HTTPError:
                 pass  # keep the job with its list data only
-        job.location = job.location or card.city  # the page's place, else the card's
+        # the page's place, else the card's; but a kept job whose page wasn't read (above max_details, or it
+        # failed) stays "to confirm": the card's city may be a parish that the zone check would cut
+        if not job.location and not (wanted and not job.description):
+            job.location = card.city
         job.work_model = job.work_model or ("remote" if card.remote else "")
         jobs.append(job)
     return jobs

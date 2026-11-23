@@ -721,3 +721,14 @@ def test_factorial_cards_without_a_link_or_with_a_relative_one(make_client):
     jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: False)
     assert [j.title for j in jobs] == ["Software Developer", "Colaborador Armazém"]  # no link: no job; no tags
     assert jobs[1].url == "https://fortestore.factorialhr.pt/job_posting/colaborador-armazem-235597"
+
+
+def test_factorial_a_kept_job_whose_page_isnt_read_doesnt_get_the_parish(make_client):
+    # above max_details the page isn't read: the card's parish would cut a job the filter kept, so no place
+    def handler(request):
+        return httpx.Response(200, text=FACTORIAL_LIST if request.url.path == "/" else FACTORIAL_DETAIL)
+
+    jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: "Developer" in j.title,
+                           max_details=0)
+    by = {j.title: j.location for j in jobs}
+    assert by["Software Developer"] == "" and by["Colaborador Armazém"] == "Merelim São Pedro"

@@ -391,7 +391,9 @@ class Database:
                 self.conn.execute("INSERT INTO watched_pages (url, name) VALUES (?, ?)", (url, name))
                 self.conn.commit()
             url = row["url"] if row else url
-        return next(p for p in self.watched_pages() if p["url"] == url)
+        page = next(p for p in self.watched_pages() if p["url"] == url)
+        page["created"] = row is None  # False: it was watched already
+        return page
 
     def remove_watched(self, url: str) -> bool:
         with self._lock:

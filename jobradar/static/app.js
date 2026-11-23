@@ -432,6 +432,7 @@ const EN = {
   "Endereço da página": "Page address",
   "Vigiar página": "Watch page",
   "A {name} fica vigiada a partir da próxima procura.": "{name} is watched from the next search.",
+  "A {name} já estava a ser vigiada.": "{name} was already being watched.",
   "Não foi possível vigiar a página: {error}": "Couldn't watch the page: {error}",
   "Não foi possível deixar de vigiar: {error}": "Couldn't stop watching: {error}",
   "{names} mudou a página de carreiras.": "{names} changed its careers page.",
@@ -1257,7 +1258,8 @@ createApp({
           body: JSON.stringify({ name: this.pageForm.name, url: this.pageForm.url }) });
         this.pages = await this.api("/api/pages");
         this.pageForm = { name: "", url: "", busy: false };
-        this.showToast(this.t("A {name} fica vigiada a partir da próxima procura.", { name: page.name }));
+        this.showToast(page.created ? this.t("A {name} fica vigiada a partir da próxima procura.", { name: page.name })
+          : this.t("A {name} já estava a ser vigiada.", { name: page.name }));
       } catch (e) {
         this.showToast(this.t("Não foi possível vigiar a página: {error}", { error: e.message }));
       } finally {

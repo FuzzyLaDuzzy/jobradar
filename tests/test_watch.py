@@ -284,3 +284,10 @@ def test_the_progress_bar_waits_for_the_watched_pages(tmp_path, monkeypatch, cfg
     sources_read = [c for c in calls if set(c[0]) - {"watch"} <= set(c[1])]
     assert sources_read[0][1].count("watch") == 0 and not sources_read[0][2]  # the sources read, the pages not yet
     assert "watch" in calls[-1][1] and calls[-1][2]  # done only once the pages are read
+
+
+def test_adding_a_page_already_watched_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(link, "_resolve", lambda host: "93.184.216.34")
+    tc = app_client(tmp_path)
+    assert tc.post("/api/pages", json={"name": "F3M", "url": "https://f3m.pt/"}).json()["created"] is True
+    assert tc.post("/api/pages", json={"name": "F3M", "url": "https://f3m.pt"}).json()["created"] is False
