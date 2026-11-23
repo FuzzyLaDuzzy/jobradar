@@ -732,3 +732,18 @@ def test_factorial_a_kept_job_whose_page_isnt_read_doesnt_get_the_parish(make_cl
                            max_details=0)
     by = {j.title: j.location for j in jobs}
     assert by["Software Developer"] == "" and by["Colaborador Armazém"] == "Merelim São Pedro"
+
+
+def test_factorial_only_opens_job_pages_on_its_own_site(make_client):
+    # the links come from the company's page: one pointing elsewhere (this computer, another site) isn't opened
+    listing = FACTORIAL_LIST.replace("https://fortestore.factorialhr.pt/job_posting/frontend-developer-100002",
+                                     "http://127.0.0.1:8000/job_posting/frontend-developer-100002")
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        return httpx.Response(200, text=listing if request.url.path == "/" else FACTORIAL_DETAIL)
+
+    jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: "Developer" in j.title)
+    assert "127.0.0.1" not in hosts and hosts.count("fortestore.factorialhr.pt") == 2  # the list and one job page
+    assert [j.title for j in jobs if j.description] == ["Software Developer"]

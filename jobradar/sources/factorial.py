@@ -14,7 +14,7 @@ from __future__ import annotations
 import html
 import re
 from dataclasses import dataclass
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -119,7 +119,12 @@ def fetch(client: httpx.Client, entry: dict, prefilter: Prefilter = None, max_de
     for card in parse_list(resp.text, company, entry.get("name") or "", base):
         job = card.job
         wanted = prefilter is None or prefilter(job)  # by title: no page for the shop or the warehouse jobs
-        if wanted and read < max_details:
+        # the links come from the company's page: only a job page on that site or on Factorial is opened, never
+        # one pointing elsewhere (this computer, the home network, another site)
+        host = (urlsplit(job.url).hostname or "").lower()
+        own = urlsplit(job.url).scheme in ("http", "https") and (
+            host == (urlsplit(base).hostname or "").lower() or host.endswith(".factorialhr.pt"))
+        if wanted and own and read < max_details:
             read += 1
             try:
                 _fill_detail(client, job, card.city)
