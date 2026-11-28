@@ -393,6 +393,26 @@ const EN = {
   "Mensagem para o Bliss": "Message to Bliss",
   "Enviar": "Send",
   "💬 Perguntar ao Bliss sobre esta vaga": "💬 Ask Bliss about this job",
+  // what Bliss does when you ask (⚡), its Undo, and reading aloud (🔊)
+  "⚡ Faz logo o que pedes (com Anular). Carrega para pedir confirmação.":
+    "⚡ Does what you ask right away (with Undo). Tap to be asked first instead.",
+  "⚡ Pede confirmação antes de mudar. Carrega para fazer logo o que pedes.":
+    "⚡ Asks before changing anything. Tap to have what you ask done right away.",
+  "🔊 Lê as respostas em voz alta. Carrega para parar.": "🔊 Reads the answers aloud. Tap to stop.",
+  "🔊 Ler as respostas em voz alta": "🔊 Read the answers aloud",
+  "Nota em «{title}»: {text}": "Note on “{title}”: {text}",
+  "Guardar «{title}»": "Save “{title}”",
+  "Guardar a vaga de {url}": "Save the job at {url}",
+  "Vigiar a página de carreiras da {name}": "Watch {name}'s careers page",
+  "Deixar de mostrar vagas de: {words}": "Stop showing jobs from: {words}",
+  "Cortar títulos com: {words}": "Cut titles with: {words}",
+  "Cortar anúncios com: {words}": "Cut postings with: {words}",
+  "Competências: {changes}": "Skills: {changes}",
+  "Não deu para mudar o estado.": "Couldn't change the status.",
+  "O Bliss ainda não sabe fazer isto.": "Bliss can't do this yet.",
+  "Não deu para anular: {error}": "Couldn't undo: {error}",
+  "↩ Anular": "↩ Undo",
+  "↩ Anulado": "↩ Undone",
   "Quero um trabalho de software engineer na zona de {area}": "I want a software engineer job in the {area} area",
   "Quero um trabalho de software engineer": "I want a software engineer job",
   "Que vagas devo ver primeiro?": "Which jobs should I look at first?",
@@ -471,6 +491,64 @@ const BLISS_HISTORY = 10; // the last messages that go to the AI
 const PAGES_SEEN_KEY = "jobradar.pagesSeen"; // when the watched pages window was last opened: "· n changed" counts from then
 const BLISS_SEEN_KEY = "jobradar.blissSeen"; // when the panel was last opened here: the summary says what changed since
 const BLISS_GREETING = () => ({ role: "bliss", text: "", local: true, greeting: true }); // written here, no AI call
+// ⚡ Do it: what you ask Bliss for happens at once, with Undo (off: everything waits for Confirm). On by default
+const BLISS_AUTO_KEY = "jobradar.blissAuto";
+// 🔊 Read aloud: each answer is read as soon as it arrives (needs GEMINI_API_KEY). Off by default
+const BLISS_READ_KEY = "jobradar.blissRead";
+
+function loadFlag(key, fallback) {
+  try {
+    const saved = localStorage.getItem(key);
+    return saved === null ? fallback : saved === "1";
+  } catch {
+    return fallback;
+  }
+}
+
+function saveFlag(key, on) {
+  try {
+    localStorage.setItem(key, on ? "1" : "0");
+  } catch {
+    // private mode: it lasts until the app closes
+  }
+}
+
+// Bliss's voice as Gemini makes it: 16-bit mono PCM pieces, played one after the other with Web Audio.
+// Kept outside Vue's state: a proxied AudioContext refuses its own methods.
+let voiceContext = null;
+let voicePlayback = null; // { stop() } of the answer being read aloud as it streams
+
+function pcmToFloat(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length - (bytes.length % 2));
+  const out = new Float32Array(view.byteLength / 2);
+  for (let i = 0; i < out.length; i++) out[i] = view.getInt16(i * 2, true) / 32768;
+  return out;
+}
+
+function joinBytes(a, b) {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a);
+  out.set(b, a.length);
+  return out;
+}
+
+// the pieces as one WAV, so listening again plays it with no new request
+function wavBlob(pieces, rate) {
+  const size = pieces.reduce((sum, p) => sum + p.length, 0);
+  const buffer = new ArrayBuffer(44 + size);
+  const v = new DataView(buffer);
+  const text = (at, s) => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"); v.setUint32(4, 36 + size, true); text(8, "WAVE"); text(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true);
+  v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  text(36, "data"); v.setUint32(40, size, true);
+  let at = 44;
+  for (const p of pieces) {
+    new Uint8Array(buffer, at, p.length).set(p);
+    at += p.length;
+  }
+  return new Blob([buffer], { type: "audio/wav" });
+}
 
 function loadBliss() {
   try {
@@ -626,7 +704,8 @@ createApp({
       triage: { open: false, queue: [], index: 0, history: [], dir: "", dx: 0, startX: null },
       // Bliss, the assistant: job is the one the conversation is about ({uid, title}); area is for the first suggestion
       bliss: { open: false, messages: loadBliss(), busy: false, job: null, about: false, area: "", draft: "",
-        opening: false }, // opening: the first moments after it opens, when the messages come in one by one
+        opening: false, // opening: the first moments after it opens, when the messages come in one by one
+        auto: loadFlag(BLISS_AUTO_KEY, true), readAloud: loadFlag(BLISS_READ_KEY, false) },
       blissVoice: false, // 🔊 needs GEMINI_API_KEY (Gemini's voice, whatever AI writes the answers)
       speaking: null, // the message being read aloud
       blissAudio: null,
@@ -1565,22 +1644,32 @@ createApp({
       this.bliss.messages.push(asked);
       this.bliss.draft = "";
       this.bliss.busy = true;
+      if (this.bliss.readAloud && this.blissVoice) this.audioContext(); // still inside the tap: sound may start later
       this.scrollBliss();
-      // the last ones, as text only: never the greeting, the errors or empty answers
+      // the last ones, as text only: never the greeting, the cards, the errors or empty answers
       const history = this.bliss.messages.filter((m) => !m.local && !m.error && m.text).slice(-BLISS_HISTORY)
         .map(({ role, text }) => ({ role, text: text.slice(0, 4000) }));
+      let said = null;
+      const now = []; // the actions you asked for, done after the answer shows (⚡ Do it)
       try {
         const out = await this.api("/api/bliss", {
           method: "POST",
-          body: JSON.stringify({ messages: history, job: this.bliss.job && this.bliss.job.uid }),
+          body: JSON.stringify({ messages: history, job: this.bliss.job && this.bliss.job.uid, auto: this.bliss.auto }),
         });
         for (const j of out.jobs) if (!this.jobs.some((x) => x.uid === j.uid)) this.jobs.push(j);
-        const writing = out.action && out.action.type === "write" ? out.action : null; // changes nothing: starts now
-        const said = { role: "bliss", text: out.text, jobs: out.jobs.map((j) => j.uid), action: writing ? null : out.action,
-          actionState: out.action && !writing ? "pending" : null };
-        if (out.action && out.action.type === "search") said.before = (await this.api("/api/profile")).profile;
-        this.bliss.messages.push(said);
-        if (writing) this.runWrite(writing);
+        this.bliss.messages.push({ role: "bliss", text: out.text, jobs: out.jobs.map((j) => j.uid) });
+        said = this.bliss.messages[this.bliss.messages.length - 1]; // the list's own copy, as speaking compares it
+        // each action is a card of its own: Confirm, or done at once with Undo
+        for (const action of out.actions || []) {
+          if (action.type === "write") { // changes nothing: starts now
+            this.runWrite(action);
+            continue;
+          }
+          const card = { role: "bliss", local: true, card: true, text: "", action, actionState: "pending" };
+          if (["search", "skills"].includes(action.type)) card.before = (await this.api("/api/profile")).profile;
+          this.bliss.messages.push(card);
+          if (action.asked && this.bliss.auto) now.push(this.bliss.messages[this.bliss.messages.length - 1]);
+        }
       } catch (e) {
         // the question goes back to the box, to send again
         this.bliss.messages.splice(this.bliss.messages.indexOf(asked), 1);
@@ -1591,6 +1680,20 @@ createApp({
         this.saveBliss();
         this.scrollBliss();
       }
+      if (said && said.text && this.bliss.readAloud && this.blissVoice) this.speak(said, false);
+      for (const card of now) await this.confirmAction(card); // one after the other: a search change, then a search
+    },
+
+    toggleBlissAuto() {
+      this.bliss.auto = !this.bliss.auto;
+      saveFlag(BLISS_AUTO_KEY, this.bliss.auto);
+    },
+
+    toggleBlissRead() {
+      this.bliss.readAloud = !this.bliss.readAloud;
+      saveFlag(BLISS_READ_KEY, this.bliss.readAloud);
+      if (this.bliss.readAloud) this.audioContext(); // the tap on the button unlocks the sound for later answers
+      else this.stopSpeaking();
     },
 
     blissText(m) {
@@ -1616,6 +1719,22 @@ createApp({
       if (a.type === "write" || a.type === "message") {
         return this.t("✉ {kind} para «{title}»", { kind: this.writeName(a.kind || "message"), title });
       }
+      if (a.type === "note") return this.t("Nota em «{title}»: {text}", { title, text: a.text });
+      if (a.type === "add_job") {
+        const added = m.added && this.jobs.find((j) => j.uid === m.added);
+        return added ? this.t("Guardar «{title}»", { title: added.title }) : this.t("Guardar a vaga de {url}", { url: a.url });
+      }
+      if (a.type === "watch") return this.t("Vigiar a página de carreiras da {name}", { name: a.name });
+      if (a.type === "exclude") {
+        const what = { exclude_companies: this.t("Deixar de mostrar vagas de: {words}"),
+          exclude_title_keywords: this.t("Cortar títulos com: {words}"),
+          exclude_keywords: this.t("Cortar anúncios com: {words}") }[a.field];
+        return what.replace("{words}", a.words.join(", "));
+      }
+      if (a.type === "skills") {
+        const changes = [...(a.add || []).map((v) => "+ " + v), ...(a.remove || []).map((v) => "− " + v)];
+        return this.t("Competências: {changes}", { changes: changes.join(", ") });
+      }
       const names = { positions: this.t("Palavras de área"), locations: this.t("Zona"), roles: this.t("Cargos"), levels: this.t("Níveis") };
       const label = (key, v) => (key === "levels" ? this.t((LEVELS.find((l) => l.id === v) || { name: v }).name) : v);
       const lines = [this.t("Mudar a procura:")];
@@ -1630,39 +1749,129 @@ createApp({
       return lines.join("\n");
     },
 
+    // Confirm, or ⚡ Do it: runs the card's action; m.undo keeps what Undo needs to put things back
     async confirmAction(m) {
-      const a = m.action;
       m.actionBusy = true;
-      let done = true;
       try {
-        if (a.type === "status") {
-          const job = this.jobs.find((j) => j.uid === a.uid);
-          if (job && job.status !== a.status) await this.setStatus(job, a.status); // it says so itself if it fails
-          done = !job || job.status === a.status;
-        } else if (a.type === "search") {
-          const { profile } = await this.api("/api/profile");
-          for (const key of ["positions", "locations", "roles", "levels", "allow_remote"]) if (key in a) profile[key] = a[key];
-          await this.api("/api/profile", { method: "PUT", body: JSON.stringify(profile) });
-          this.bliss.messages.push({ role: "bliss", text: this.t("Procura atualizada."), local: true,
-            action: { type: "refresh" }, actionState: "pending" });
-        } else if (a.type === "refresh") {
-          const before = new Set(this.jobs.map((j) => j.uid));
-          await this.refresh();
-          if (this.error) throw new Error(this.error);
-          const fresh = this.jobs.filter((j) => !before.has(j.uid));
-          this.bliss.messages.push({ role: "bliss", local: true, jobs: fresh.map((j) => j.uid),
-            text: fresh.length ? this.t("Encontrei {n} vagas novas.", { n: fresh.length }) : this.t("Sem vagas novas desde a última procura") });
-        } else if (a.type === "write" || a.type === "message") { // "message": an old one, kept on the device
-          this.runWrite({ kind: a.kind || "message", uid: a.uid, language: a.language });
-        }
+        m.undo = await this.runAction(m.action, m);
+        m.actionState = "done";
       } catch (e) {
-        done = false;
+        m.failed = e.message; // the card says why and offers Confirm again
         this.showToast(e.message);
       } finally {
         m.actionBusy = false;
-        if (done) m.actionState = "done";
         this.saveBliss();
         this.scrollBliss();
+      }
+    },
+
+    // one of Bliss's actions, through the routes the screens already use; returns what Undo needs, or null
+    async runAction(a, m) {
+      const jobOf = (uid) => {
+        const job = this.jobs.find((j) => j.uid === uid);
+        if (!job) throw new Error(this.t("Vaga não encontrada"));
+        return job;
+      };
+      if (a.type === "status") {
+        const job = jobOf(a.uid);
+        const before = job.status;
+        if (before === a.status) return null;
+        await this.setStatus(job, a.status); // it says so itself if it fails
+        if (job.status !== a.status) throw new Error(this.t("Não deu para mudar o estado."));
+        return { type: "status", uid: a.uid, status: before };
+      }
+      if (a.type === "note") {
+        const job = jobOf(a.uid);
+        const before = job.notes || "";
+        const saved = await this.api(`/api/jobs/${encodeURIComponent(a.uid)}`, { method: "PATCH",
+          body: JSON.stringify({ notes: before ? `${before}\n${a.text}` : a.text }) });
+        job.notes = saved.notes;
+        return { type: "note", uid: a.uid, notes: before };
+      }
+      if (a.type === "search" || a.type === "skills") {
+        const { profile } = await this.api("/api/profile");
+        const before = JSON.parse(JSON.stringify(profile));
+        if (a.type === "search") {
+          for (const key of ["positions", "locations", "roles", "levels", "allow_remote"]) if (key in a) profile[key] = a[key];
+        } else {
+          const same = (x, y) => x.toLowerCase() === y.toLowerCase();
+          const gone = (s) => (a.remove || []).some((r) => same(r, s));
+          profile.skills = [...(profile.skills || []).filter((s) => !gone(s)),
+            ...(a.add || []).filter((v) => !(profile.skills || []).some((s) => same(s, v)))];
+        }
+        await this.api("/api/profile", { method: "PUT", body: JSON.stringify(profile) });
+        if (a.type === "search") {
+          this.bliss.messages.push({ role: "bliss", text: this.t("Procura atualizada."), local: true,
+            action: { type: "refresh" }, actionState: "pending" });
+        }
+        return { type: "profile", profile: before };
+      }
+      if (a.type === "refresh") {
+        const before = new Set(this.jobs.map((j) => j.uid));
+        await this.refresh();
+        if (this.error) throw new Error(this.error);
+        const fresh = this.jobs.filter((j) => !before.has(j.uid));
+        this.bliss.messages.push({ role: "bliss", local: true, jobs: fresh.map((j) => j.uid),
+          text: fresh.length ? this.t("Encontrei {n} vagas novas.", { n: fresh.length }) : this.t("Sem vagas novas desde a última procura") });
+        return null;
+      }
+      if (a.type === "add_job") {
+        const known = this.jobs.some((j) => j.url === a.url);
+        const read = await this.api("/api/jobs/from-url", { method: "POST", body: JSON.stringify({ url: a.url }) });
+        const job = await this.api("/api/jobs", { method: "POST", body: JSON.stringify(read) });
+        this.jobs = await this.api("/api/jobs");
+        m.added = job.uid;
+        return known ? null : { type: "status", uid: job.uid, status: "descartada" }; // there's no delete: discarded
+      }
+      if (a.type === "watch") {
+        const page = await this.api("/api/pages", { method: "POST", body: JSON.stringify({ name: a.name, url: a.url }) });
+        this.pages = await this.api("/api/pages");
+        return page.created ? { type: "unwatch", url: page.url || a.url } : null;
+      }
+      if (a.type === "exclude") {
+        const added = [];
+        for (const word of a.words) {
+          const out = await this.api("/api/filters", { method: "POST", body: JSON.stringify({ action: "add", field: a.field, word }) });
+          if (out.changed) added.push(word);
+        }
+        return added.length ? { type: "filters", field: a.field, words: added } : null;
+      }
+      if (a.type === "write" || a.type === "message") { // "message": an old one, kept on the device
+        this.runWrite({ kind: a.kind || "message", uid: a.uid, language: a.language });
+        return null;
+      }
+      throw new Error(this.t("O Bliss ainda não sabe fazer isto."));
+    },
+
+    // ↩ Undo: puts back what the action changed
+    async undoAction(m) {
+      const u = m.undo;
+      m.actionBusy = true;
+      try {
+        if (u.type === "status") {
+          const job = this.jobs.find((j) => j.uid === u.uid);
+          if (job && job.status !== u.status) await this.setStatus(job, u.status);
+        } else if (u.type === "note") {
+          const job = this.jobs.find((j) => j.uid === u.uid);
+          const saved = await this.api(`/api/jobs/${encodeURIComponent(u.uid)}`, { method: "PATCH", body: JSON.stringify({ notes: u.notes }) });
+          if (job) job.notes = saved.notes;
+        } else if (u.type === "profile") {
+          await this.api("/api/profile", { method: "PUT", body: JSON.stringify(u.profile) });
+        } else if (u.type === "unwatch") {
+          await this.api(`/api/pages?url=${encodeURIComponent(u.url)}`, { method: "DELETE" });
+          this.pages = this.pages.filter((p) => p.url !== u.url);
+        } else if (u.type === "filters") {
+          for (const word of u.words) {
+            await this.api("/api/filters", { method: "POST", body: JSON.stringify({ action: "remove", field: u.field, word }) });
+          }
+        }
+        m.undo = null;
+        m.actionState = "undone";
+      } catch (e) {
+        this.showToast(this.t("Não deu para anular: {error}", { error: e.message }));
+      } finally {
+        m.actionBusy = false;
+        this.saveBliss();
       }
     },
 
@@ -1673,21 +1882,44 @@ createApp({
 
     stopSpeaking() {
       if (this.blissAudio) this.blissAudio.pause();
+      if (voicePlayback) voicePlayback.stop();
       this.blissAudio = null; // a voice still loading sees this and doesn't start
+      voicePlayback = null;
       this.speaking = null;
     },
 
-    // 🔊 the answer read aloud by Gemini; kept in memory, so listening again costs nothing
-    async speak(m) {
-      if (this.speaking === m) return this.stopSpeaking();
+    // the Web Audio context, made or woken inside a tap: a phone's webview only lets sound start there
+    audioContext() {
+      const Context = window.AudioContext || window.webkitAudioContext;
+      if (!Context) return null;
+      if (!voiceContext) voiceContext = new Context();
+      if (voiceContext.state === "suspended") voiceContext.resume().catch(() => {});
+      return voiceContext;
+    },
+
+    // 🔊 the answer read aloud by Gemini. It plays as it arrives (the first words within about a second);
+    // the whole recording is then kept in memory, so listening again costs nothing.
+    // tap: false when Bliss reads an answer on his own (🔊 Read aloud): a tap on 🔊 again stops it
+    async speak(m, tap = true) {
+      if (tap && this.speaking === m) return this.stopSpeaking();
       this.stopSpeaking();
-      const audio = new Audio(); // made in the tap itself: a phone's webview only plays sound a tap started
-      this.blissAudio = audio;
       this.speaking = m;
-      // ended, or paused from outside (media controls, a call), or failed: the face stops talking
-      audio.onended = audio.onpause = audio.onerror = () => this.speaking === m && (this.speaking = null);
+      const audio = new Audio(); // made in the tap itself, for the recording or the fallback
+      this.blissAudio = audio;
+      audio.onended = audio.onpause = audio.onerror = () => this.speaking === m && !voicePlayback && (this.speaking = null);
       try {
         if (!m.audio) {
+          const context = this.audioContext();
+          let streamed = false;
+          if (context) {
+            try {
+              streamed = await this.speakStream(m, context);
+            } catch (e) {
+              if (e.name === "AbortError" || [400, 429].includes(e.status)) throw e; // the fallback would fail too
+              // otherwise (a model that can't stream, an old browser): the whole WAV, as before
+            }
+          }
+          if (streamed) return;
           const res = await fetch("/api/bliss/voice", { method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: this.blissText(m).slice(0, 1500) }) });
           if (!res.ok) {
@@ -1701,8 +1933,72 @@ createApp({
         await audio.play();
       } catch (e) {
         if (this.speaking === m) this.speaking = null;
+        if (e.name === "AbortError") return; // stopped on purpose
         this.showToast(e.name === "NotAllowedError" ? this.t("Toca outra vez no 🔊 para ouvir.") : e.message);
       }
+    },
+
+    // plays /api/bliss/voice/stream piece by piece: true once it has played (or was stopped), false when it
+    // couldn't start (no stream support), an error with .status when the server said no
+    async speakStream(m, context) {
+      const abort = new AbortController();
+      const sources = [];
+      const playback = { stop: () => { abort.abort(); for (const s of sources) { try { s.stop(); } catch { /* not started */ } } } };
+      voicePlayback = playback;
+      const res = await fetch("/api/bliss/voice/stream", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: this.blissText(m).slice(0, 1500) }), signal: abort.signal });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        const error = new Error(body.detail || this.t("Erro {code}", { code: res.status }));
+        error.status = res.status;
+        throw error;
+      }
+      if (!res.body || !res.body.getReader) return false;
+      const rate = Number(res.headers.get("X-Sample-Rate")) || 24000;
+      const reader = res.body.getReader();
+      const pieces = [];
+      const enough = Math.round(rate * 0.2) * 2; // about 0.2 s per buffer: fewer, longer pieces, no clicks between them
+      let pending = new Uint8Array(0);
+      let at = 0;
+      const play = (bytes) => {
+        const samples = pcmToFloat(bytes);
+        if (!samples.length) return;
+        const buffer = context.createBuffer(1, samples.length, rate);
+        buffer.getChannelData(0).set(samples);
+        const source = context.createBufferSource();
+        source.buffer = buffer;
+        source.connect(context.destination);
+        at = Math.max(at, context.currentTime + 0.05);
+        source.start(at);
+        at += buffer.duration;
+        sources.push(source);
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (voicePlayback !== playback) return true; // stopped, or another answer was asked for
+        if (value && value.length) {
+          pieces.push(value);
+          pending = joinBytes(pending, value);
+          if (pending.length >= enough) {
+            const whole = pending.length - (pending.length % 2);
+            play(pending.subarray(0, whole));
+            pending = pending.slice(whole);
+          }
+        }
+        if (done) break;
+      }
+      play(pending);
+      if (!pieces.length) return false;
+      m.audio = URL.createObjectURL(wavBlob(pieces, rate)); // listening again: this, with no new request
+      const finish = () => {
+        if (voicePlayback !== playback) return;
+        voicePlayback = null;
+        if (this.speaking === m) this.speaking = null;
+      };
+      const last = sources[sources.length - 1];
+      if (!last || context.currentTime >= at) finish();
+      else last.onended = finish;
+      return true;
     },
 
     writeName(kind) {

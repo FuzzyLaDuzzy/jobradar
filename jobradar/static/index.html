@@ -599,6 +599,11 @@
       <bliss-face class="bliss-face"></bliss-face>
       <b>Bliss</b>
       <span class="bliss-tools">
+        <!-- ⚡ what you ask for happens at once, with Undo; 🔊 each answer read aloud as it arrives -->
+        <button class="btn icon ghost bliss-toggle" @click="toggleBlissAuto" :aria-pressed="bliss.auto"
+                :title="bliss.auto ? t('⚡ Faz logo o que pedes (com Anular). Carrega para pedir confirmação.') : t('⚡ Pede confirmação antes de mudar. Carrega para fazer logo o que pedes.')">⚡</button>
+        <button v-if="blissVoice" class="btn icon ghost bliss-toggle" @click="toggleBlissRead" :aria-pressed="bliss.readAloud"
+                :title="bliss.readAloud ? t('🔊 Lê as respostas em voz alta. Carrega para parar.') : t('🔊 Ler as respostas em voz alta')">🔊</button>
         <button class="btn icon ghost" @click="bliss.about = !bliss.about" :aria-pressed="bliss.about"
                 :title="t('Sobre o Bliss')">ⓘ</button>
         <button class="btn icon ghost" @click="newBlissChat" :title="t('Nova conversa')">🗑</button>
@@ -626,7 +631,7 @@
         <div class="bliss-bubble">
           <p class="bliss-write-title" v-if="m.write">✉ {{ writeName(m.write.kind) }} · {{ m.write.title }}</p>
           <p v-if="m.writing" class="muted">{{ t('A escrever…') }}</p>
-          <p v-else>{{ blissText(m) }}</p>
+          <p v-else-if="!m.card">{{ blissText(m) }}</p>
           <div class="bliss-write-buttons" v-if="m.write && !m.writing">
             <button class="btn" v-if="!m.error" @click="copyText(m.text)">{{ t('Copiar') }}</button>
             <button class="btn" @click="runWrite(m.write, m)">{{ t('Outra versão') }}</button>
@@ -637,18 +642,26 @@
               <span class="muted small">{{ j.company }} · {{ j.location || t('Localização por confirmar') }} · {{ j.score }}</span>
             </button>
           </div>
-          <!-- an action Bliss proposes: nothing happens until Confirm -->
-          <div class="bliss-action" v-if="m.action && m.actionState && m.actionState !== 'dismissed'">
+          <!-- an action of Bliss: Confirm, or done at once (⚡ Do it, when you asked for it) with Undo -->
+          <div class="bliss-action" v-if="m.action && m.actionState && m.actionState !== 'dismissed'"
+               :class="{ done: m.actionState === 'done', undone: m.actionState === 'undone' }">
             <p>{{ actionSummary(m) }}</p>
+            <p v-if="m.failed && m.actionState === 'pending'" class="small error-text">{{ m.failed }}</p>
             <div class="bliss-action-buttons" v-if="m.actionState === 'pending'">
               <button class="btn primary" @click="confirmAction(m)" :disabled="m.actionBusy || refreshing">
                 <span v-if="m.actionBusy" class="spinner"></span>{{ ['write', 'message'].includes(m.action.type) ? t('Escrever') : t('Confirmar') }}
               </button>
               <button class="btn" @click="dismissAction(m)" :disabled="m.actionBusy">{{ t('Agora não') }}</button>
             </div>
-            <p v-else class="muted small">{{ t('✓ Feito') }}</p>
+            <div class="bliss-action-buttons" v-else-if="m.actionState === 'done'">
+              <span class="muted small">{{ t('✓ Feito') }}</span>
+              <button v-if="m.undo" class="btn" @click="undoAction(m)" :disabled="m.actionBusy">
+                <span v-if="m.actionBusy" class="spinner"></span>{{ t('↩ Anular') }}
+              </button>
+            </div>
+            <p v-else class="muted small">{{ t('↩ Anulado') }}</p>
           </div>
-          <button v-if="m.role === 'bliss' && !m.error && !m.write && blissVoice" class="bliss-say" @click="speak(m)"
+          <button v-if="m.role === 'bliss' && !m.error && !m.write && !m.card && blissVoice" class="bliss-say" @click="speak(m)"
                   :title="speaking === m ? t('Parar') : t('Ouvir')" :aria-label="speaking === m ? t('Parar') : t('Ouvir')">
             {{ speaking === m ? '⏹' : '🔊' }}
             <span v-if="speaking === m" class="bliss-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>

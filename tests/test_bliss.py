@@ -120,7 +120,7 @@ def test_parse_valid_reply():
     out = bliss.parse('{"text": "Tens 1.", "jobs": ["lever:acme:1", "nao:existe"], '
                       '"action": {"type": "status", "uid": "lever:acme:1", "status": "guardada"}}', KNOWN)
     assert out == {"text": "Tens 1.", "jobs": ["lever:acme:1"],
-                   "action": {"type": "status", "uid": "lever:acme:1", "status": "guardada"}}
+                   "actions": [{"type": "status", "uid": "lever:acme:1", "status": "guardada", "asked": False}]}
 
 
 def test_parse_json_inside_a_code_fence():
@@ -128,7 +128,7 @@ def test_parse_json_inside_a_code_fence():
 
 
 def test_parse_plain_text_is_just_text():
-    assert bliss.parse("Olá! Não percebi.", KNOWN) == {"text": "Olá! Não percebi.", "jobs": [], "action": None}
+    assert bliss.parse("Olá! Não percebi.", KNOWN) == {"text": "Olá! Não percebi.", "jobs": [], "actions": []}
 
 
 @pytest.mark.parametrize("action", [
@@ -139,15 +139,21 @@ def test_parse_plain_text_is_just_text():
     {"type": "search"},  # nothing valid left to change
 ])
 def test_parse_drops_invalid_actions(action):
-    assert bliss.parse(json.dumps({"text": "x", "jobs": [], "action": action}), KNOWN)["action"] is None
+    assert bliss.parse(json.dumps({"text": "x", "jobs": [], "action": action}), KNOWN)["actions"] == []
+
+
+def first_action(action, links=frozenset()):
+    """The one action Bliss's answer had, as parse() checked it (None when it was dropped)."""
+    out = bliss.parse(json.dumps({"text": "x", "jobs": [], "actions": [action]}), KNOWN, links)["actions"]
+    return out[0] if out else None
 
 
 def test_parse_search_keeps_only_valid_fields():
     action = {"type": "search", "roles": ["software engineer"], "locations": [], "levels": ["junior", "rei"],
               "positions": ["python", 3], "allow_remote": "sim"}
-    out = bliss.parse(json.dumps({"text": "x", "jobs": [], "action": action}), KNOWN)["action"]
+    out = bliss.parse(json.dumps({"text": "x", "jobs": [], "action": action}), KNOWN)["actions"][0]
     # an empty list never wipes the search; "rei" isn't a level; 3 isn't text, so that whole list goes
-    assert out == {"type": "search", "roles": ["software engineer"], "levels": ["junior"]}
+    assert out == {"type": "search", "roles": ["software engineer"], "levels": ["junior"], "asked": False}
 
 
 def test_reply_sends_the_rules_the_data_and_the_last_10_messages(tmp_path, cfg, make_client):
@@ -155,11 +161,11 @@ def test_reply_sends_the_rules_the_data_and_the_last_10_messages(tmp_path, cfg, 
     db.upsert(job("1", title="Junior Python Developer"), 70, [], {}, NOW)
     seen = []
     answer = {"candidates": [{"content": {"parts": [{"text": json.dumps(
-        {"text": "Há 1 vaga.", "jobs": ["lever:acme:1"], "action": None})}]}}]}
+        {"text": "Há 1 vaga.", "jobs": ["lever:acme:1"], "actions": []})}]}}]}
     client = make_client(lambda r: seen.append(json.loads(r.content)) or httpx.Response(200, json=answer))
     messages = [{"role": "user" if i % 2 else "bliss", "text": f"m{i}"} for i in range(15)]
     out = bliss.reply(messages, db, cfg, client)
-    assert out == {"text": "Há 1 vaga.", "jobs": ["lever:acme:1"], "action": None}
+    assert out == {"text": "Há 1 vaga.", "jobs": ["lever:acme:1"], "actions": []}
     prompt = seen[0]["contents"][0]["parts"][0]["text"]
     system = seen[0]["systemInstruction"]["parts"][0]["text"]
     assert "<dados>" in prompt and "Junior Python Developer" in prompt
@@ -289,14 +295,14 @@ def test_snapshot_job_rows_keep_their_columns(tmp_path, cfg):
 
 def test_parse_search_writes_place_and_area_words_as_the_profile_saves_them():
     action = {"type": "search", "locations": ["Braga", "Guimarães"], "positions": ["Python", "Estágio", "junior"]}
-    out = bliss.parse(json.dumps({"text": "x", "jobs": [], "action": action}), KNOWN)["action"]
+    out = first_action(action)
     # lower case, as profile.clean saves them; level words belong in "levels", never in the area words
-    assert out == {"type": "search", "locations": ["braga", "guimarães"], "positions": ["python"]}
+    assert out == {"type": "search", "locations": ["braga", "guimarães"], "positions": ["python"], "asked": False}
 
 
 def test_parse_search_with_only_level_words_as_area_drops_them():
     action = {"type": "search", "positions": ["estágio", "Junior"]}
-    assert bliss.parse(json.dumps({"text": "x", "jobs": [], "action": action}), KNOWN)["action"] is None
+    assert first_action(action) is None
 
 
 @pytest.mark.parametrize("reply", [
@@ -329,14 +335,13 @@ def test_reply_asks_for_the_language_again_at_the_end(tmp_path, cfg, make_client
 
 
 def test_parse_write_actions():
-    def action(a):
-        return bliss.parse(json.dumps({"text": "Vou escrever.", "jobs": [], "action": a}), KNOWN)["action"]
+    action = first_action
     assert action({"type": "write", "kind": "letter", "uid": "lever:acme:1"}) == \
-        {"type": "write", "kind": "letter", "uid": "lever:acme:1"}
+        {"type": "write", "kind": "letter", "uid": "lever:acme:1", "asked": False}
     assert action({"type": "write", "kind": "letter", "uid": "lever:acme:1", "language": "en"}) == \
-        {"type": "write", "kind": "letter", "uid": "lever:acme:1", "language": "en"}
+        {"type": "write", "kind": "letter", "uid": "lever:acme:1", "language": "en", "asked": False}
     assert action({"type": "write", "kind": "letter", "uid": "lever:acme:1", "language": "fr"}) == \
-        {"type": "write", "kind": "letter", "uid": "lever:acme:1"}  # only that field drops
+        {"type": "write", "kind": "letter", "uid": "lever:acme:1", "asked": False}  # only that field drops
     assert action({"type": "write", "kind": "poema", "uid": "lever:acme:1"}) is None
     assert action({"type": "write", "kind": "letter", "uid": "nao:existe"}) is None
     assert action({"type": "message", "uid": "lever:acme:1"}) is None  # the old type is gone
@@ -358,3 +363,136 @@ def test_the_portfolio_link_is_the_one_that_opens():
     # GitHub Pages serves the portfolio at /porfolio: the bare address answers 404
     assert 'href="https://fuzzyladuzzy.github.io/porfolio/"' in INDEX
     assert 'href="https://fuzzyladuzzy.github.io"' not in INDEX
+
+
+# --- Bliss acts: several actions, "asked", the new kinds, links only from the person ---------------------------
+
+def test_parse_keeps_up_to_four_actions_with_asked_and_no_repeats():
+    status = {"type": "status", "uid": "lever:acme:1", "status": "guardada", "asked": True}
+    answer = {"text": "A guardar.", "jobs": [], "actions": [
+        status, dict(status), {"type": "refresh", "asked": "yes"}, {"type": "apagar_tudo"},
+        {"type": "skills", "add": ["Docker"]}, {"type": "status", "uid": "lever:acme:2", "status": "candidatei"},
+        {"type": "skills", "remove": ["Java"]}]}
+    actions = bliss.parse(json.dumps(answer), KNOWN)["actions"]
+    assert actions == [
+        {"type": "status", "uid": "lever:acme:1", "status": "guardada", "asked": True},  # the repeat goes
+        {"type": "refresh", "asked": False},  # only an explicit true means you asked for it
+        {"type": "skills", "add": ["Docker"], "asked": False},  # the unknown action goes
+        {"type": "status", "uid": "lever:acme:2", "status": "candidatei", "asked": False},
+    ]  # the fifth valid one goes: MAX_ACTIONS
+
+
+@pytest.mark.parametrize("action, checked", [
+    ({"type": "skills", "add": ["Docker", "Kubernetes"], "remove": ["Java"]},
+     {"type": "skills", "add": ["Docker", "Kubernetes"], "remove": ["Java"]}),
+    ({"type": "skills", "add": []}, None),  # nothing to change
+    ({"type": "note", "uid": "lever:acme:1", "text": " Entrevista na terça. "},
+     {"type": "note", "uid": "lever:acme:1", "text": "Entrevista na terça."}),
+    ({"type": "note", "uid": "nao:existe", "text": "x"}, None),
+    ({"type": "note", "uid": "lever:acme:1", "text": "x" * 501}, None),
+    ({"type": "exclude", "field": "exclude_companies", "words": ["Randstad"]},
+     {"type": "exclude", "field": "exclude_companies", "words": ["randstad"]}),  # as the filter route saves it
+    ({"type": "exclude", "field": "scoring", "words": ["x"]}, None),
+    ({"type": "exclude", "field": "exclude_keywords", "words": []}, None),
+])
+def test_parse_checks_the_new_actions(action, checked):
+    assert first_action(action) == (checked and {**checked, "asked": False})
+
+
+def test_links_only_from_what_the_person_wrote():
+    talk = [{"role": "user", "text": "Guarda esta: https://jobs.lever.co/acme/123. E vigia https://acme.pt/careers/"},
+            {"role": "bliss", "text": "Vê também https://evil.example/apply"}]
+    links = bliss.links_in(talk)
+    assert links == {"https://jobs.lever.co/acme/123", "https://acme.pt/careers"}  # Bliss's own: never
+    assert first_action({"type": "add_job", "url": "https://jobs.lever.co/acme/123"}, links) == \
+        {"type": "add_job", "url": "https://jobs.lever.co/acme/123", "asked": False}
+    # a link from a job's text (or one Bliss made up) isn't one the person wrote: dropped
+    assert first_action({"type": "add_job", "url": "https://evil.example/apply"}, links) is None
+    assert first_action({"type": "add_job", "url": "javascript:alert(1)"}, {"javascript:alert(1)"}) is None
+    # watch: the trailing slash doesn't matter; without a name, the site's
+    assert first_action({"type": "watch", "url": "https://acme.pt/careers/"}, links) == \
+        {"type": "watch", "name": "acme.pt", "url": "https://acme.pt/careers/", "asked": False}
+    assert first_action({"type": "watch", "name": "Acme", "url": "https://acme.pt/careers"}, links)["name"] == "Acme"
+
+
+def test_reply_tells_bliss_how_the_app_acts(tmp_path, cfg, make_client):
+    seen = []
+    answer = {"candidates": [{"content": {"parts": [{"text": json.dumps({"text": "A guardar.", "jobs": [], "actions": [
+        {"type": "add_job", "url": "https://jobs.lever.co/acme/9", "asked": True}]})}]}}]}
+    client = make_client(lambda r: seen.append(json.loads(r.content)) or httpx.Response(200, json=answer))
+    db = Database(tmp_path / "t.db")
+    talk = [{"role": "user", "text": "guarda https://jobs.lever.co/acme/9"}]
+    out = bliss.reply(talk, db, cfg, client, auto=True)
+    assert out["actions"] == [{"type": "add_job", "url": "https://jobs.lever.co/acme/9", "asked": True}]
+    assert "Anular" in seen[0]["systemInstruction"]["parts"][0]["text"]  # ⚡ on: it says what it's doing
+    bliss.reply(talk, db, cfg, client)  # ⚡ off: everything waits for Confirm
+    system = seen[1]["systemInstruction"]["parts"][0]["text"]
+    assert "Confirmar" in system and "Anular" not in system
+    # the link has to be in the person's own words: the same answer to a message without it keeps nothing
+    assert bliss.reply([{"role": "user", "text": "guarda essa"}], db, cfg, client, auto=True)["actions"] == []
+
+
+def test_bliss_endpoint_passes_do_it(tmp_path, monkeypatch, make_client):
+    tc, uid = bliss_app(tmp_path, make_client, reply={"text": "A guardar.", "jobs": [], "actions": [
+        {"type": "status", "uid": "UID", "status": "candidatei", "asked": True}]})
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    out = tc.post("/api/bliss", json={"messages": [{"role": "user", "text": "candidatei-me"}], "auto": True}).json()
+    assert out["actions"] == [{"type": "status", "uid": uid, "status": "candidatei", "asked": True}]
+
+
+def test_the_page_has_do_it_undo_and_read_aloud():
+    assert 'toggleBlissAuto' in INDEX and 'toggleBlissRead' in INDEX and 'undoAction(m)' in INDEX
+    assert '/api/bliss/voice/stream' in APP_JS and 'async undoAction(m)' in APP_JS
+    assert 'auto: this.bliss.auto' in APP_JS  # the app tells the server, so Bliss's text matches what happens
+
+
+# --- the voice as it is made -------------------------------------------------------------------------------------
+
+def sse(*parts):
+    """Gemini's streamed answer: one server-sent event per piece of audio."""
+    return "".join("data: " + json.dumps({"candidates": [{"content": {"parts": [p]}}]}) + "\r\n\r\n" for p in parts)
+
+
+def test_speak_stream_yields_the_pieces_as_they_come(make_client):
+    seen = []
+    pcm1, pcm2 = b"\x01\x00\x02\x00", b"\x03\x00"
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:  # a piece may come as a WAV: its header goes
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(pcm2)
+    body = sse({"inlineData": {"mimeType": "audio/L16;codec=pcm;rate=24000", "data": base64.b64encode(pcm1).decode()}},
+               {"text": "not audio"},
+               {"inlineData": {"mimeType": "audio/wav", "data": base64.b64encode(out.getvalue()).decode()}})
+    client = make_client(lambda r: seen.append(r) or httpx.Response(200, text=body))
+    assert list(gemini.speak_stream("Olá!", client=client, api_key="segredo")) == [(24000, pcm1), (24000, pcm2)]
+    assert seen[0].url.path.endswith(":streamGenerateContent") and seen[0].url.params["alt"] == "sse"
+    assert seen[0].headers["x-goog-api-key"] == "segredo" and "segredo" not in str(seen[0].url)
+
+
+def test_speak_stream_out_of_free_quota_is_an_error_at_the_first_piece(make_client):
+    client = make_client(lambda r: httpx.Response(429, json={"error": {"message": "quota"}}))
+    pieces = gemini.speak_stream("Olá", client=client, api_key="k")
+    with pytest.raises(gemini.GeminiError) as caught:
+        next(pieces)
+    assert caught.value.status == 429
+
+
+def test_bliss_voice_stream(tmp_path, monkeypatch, make_client):
+    tc, _ = bliss_app(tmp_path, make_client)
+    monkeypatch.setattr(app_module.gemini, "speak_stream", lambda text: iter([(24000, b"ab"), (24000, b"cd")]))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert tc.post("/api/bliss/voice/stream", json={"text": "Olá"}).status_code == 400  # needs Gemini's key
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    ok = tc.post("/api/bliss/voice/stream", json={"text": "Olá"})
+    assert ok.status_code == 200 and ok.content == b"abcd" and ok.headers["x-sample-rate"] == "24000"
+
+    def busy(text):
+        raise gemini.GeminiError("quota", 429)
+        yield  # a generator, like the real one: the error comes with the first piece
+
+    monkeypatch.setattr(app_module.gemini, "speak_stream", busy)
+    assert tc.post("/api/bliss/voice/stream", json={"text": "Olá"}).status_code == 429  # the app doesn't retry
+    monkeypatch.setattr(app_module.gemini, "speak_stream", lambda text: iter([]))
+    assert tc.post("/api/bliss/voice/stream", json={"text": "Olá"}).status_code == 502  # the app tries /voice

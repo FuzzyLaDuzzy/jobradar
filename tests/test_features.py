@@ -157,8 +157,14 @@ def test_filter_change_from_the_cut_tab(client):
     client.post("/api/refresh")  # from the next search on, that job is kept
     assert "Senior Embedded Engineer" in [j["title"] for j in client.get("/api/jobs").json()]
 
-    # only taking words out of the exclusions, and only adding to the area or the kind of job
-    assert client.post("/api/filters", json={"action": "add", "field": "exclude_keywords", "word": "x"}).status_code == 400
+    # words go into and out of the exclusions (Bliss: "stop showing me X", and its Undo); the area and the kind
+    # of job only get words added. changed: whether this request changed anything, so Undo takes back only that
+    added = client.post("/api/filters", json={"action": "add", "field": "exclude_companies", "word": "Randstad"}).json()
+    assert added["changed"] is True and "randstad" in added["values"]
+    again = client.post("/api/filters", json={"action": "add", "field": "exclude_companies", "word": "randstad"}).json()
+    assert again["changed"] is False and again["values"].count("randstad") == 1
+    gone = client.post("/api/filters", json={"action": "remove", "field": "exclude_companies", "word": "randstad"}).json()
+    assert gone["changed"] is True and "randstad" not in gone["values"]
     assert client.post("/api/filters", json={"action": "remove", "field": "locations", "word": "braga"}).status_code == 400
     assert client.post("/api/filters", json={"action": "add", "field": "profile", "word": "x"}).status_code == 422
     assert client.post("/api/filters", json={"action": "add", "field": "locations", "word": "a\nscoring: {}"}).status_code == 422

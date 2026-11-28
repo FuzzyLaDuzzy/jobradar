@@ -16,7 +16,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -101,11 +101,13 @@ class LanguageBody(BaseModel):
 
 
 class FilterBody(BaseModel):
-    """✂ Cut: the change that would have kept a job ("stop cutting titles with lead", "add Lousado to the area",
-    "look for Lead jobs too")."""
+    """One word more or less in a filter: from the ✂ tab, the change that would have kept a job ("stop cutting
+    titles with lead", "add Lousado to the area", "look for Lead jobs too"); from Bliss, an exclusion ("stop
+    showing me Randstad") and its Undo."""
 
     action: Literal["remove", "add"]
-    field: Literal["exclude_title_keywords", "exclude_keywords", "title_keywords", "locations", "levels"]
+    field: Literal["exclude_title_keywords", "exclude_keywords", "exclude_companies", "title_keywords", "locations",
+                   "levels"]
     word: str = Field(min_length=1, max_length=60)
 
     @field_validator("word")
@@ -127,6 +129,7 @@ class BlissBody(BaseModel):
 
     messages: list[BlissMessage] = Field(min_length=1, max_length=20)
     job: str | None = None
+    auto: bool = False  # "⚡ Do it": what you ask for happens at once (with Undo), so Bliss's text says so
 
 
 class VoiceBody(BaseModel):
@@ -344,24 +347,31 @@ def create_app(
 
     @app.post("/api/filters")
     def adjust_filter(body: FilterBody):
-        """One word less in an exclusion list, or one more in title_keywords / locations / levels (from the ✂ tab)."""
-        if (body.action == "remove") != (body.field in ("exclude_title_keywords", "exclude_keywords")):
+        """One word more or less in an exclusion list (exclude_title_keywords, exclude_keywords, exclude_companies),
+        or one more in title_keywords / locations / levels. changed: false when the word was already there (or
+        already gone), so an Undo takes back only what this request did."""
+        excluding = body.field in ("exclude_title_keywords", "exclude_keywords", "exclude_companies")
+        if body.action == "remove" and not excluding:
             raise HTTPException(400, t("entrada inválida"))
         if body.field == "levels" and body.word not in levels.LEVELS:
             raise HTTPException(400, t("entrada inválida"))
         try:
             search = config_mod.load(config_path).get("search") or {}
-            values = list(search.get(body.field) or [])
+            before = list(search.get(body.field) or [])
+            values = list(before)
             if body.field == "levels":  # one more level, next to the ones looked for now
-                values = levels.canonical([*levels.chosen(search), body.word])
+                before = levels.chosen(search)
+                values = levels.canonical([*before, body.word])
             elif body.action == "remove":
                 values = [v for v in values if normalize(str(v)) != normalize(body.word)]
             elif not any(normalize(str(v)) == normalize(body.word) for v in values):
                 values.append(body.word)
-            config_mod.update({("search", body.field): values}, config_path)
+            changed = values != before
+            if changed:
+                config_mod.update({("search", body.field): values}, config_path)
         except config_mod.ConfigError as exc:
             raise HTTPException(400, str(exc)) from exc
-        return {"field": body.field, "values": values}
+        return {"field": body.field, "values": values, "changed": changed}
 
     @app.get("/api/export.csv")
     def export_csv():
@@ -529,27 +539,57 @@ def create_app(
     def bliss_reply(body: BlissBody):
         """Bliss's answer: its text, the jobs it shows (whole, as in /api/jobs) and at most one proposed action."""
         answer = with_ai(lambda cfg: bliss.reply([m.model_dump() for m in body.messages], db, cfg, llm_client,
-                                                 body.job, config_sources()))
+                                                 body.job, config_sources(), body.auto))
         jobs = {j["uid"]: j for j in db.all_jobs()}
         shown = [jobs[uid] for uid in answer["jobs"] if uid in jobs]
         for job in shown:
             job["salary"] = _salary(job)
         return {**answer, "jobs": shown}
 
-    @app.post("/api/bliss/voice")
-    def bliss_voice(body: VoiceBody):
-        """One of Bliss's answers read aloud (a WAV). Always Gemini's voice: it needs GEMINI_API_KEY."""
+    def voice_key() -> None:
         if not os.environ.get("GEMINI_API_KEY"):
             raise HTTPException(400, t("Falta {key} no .env (cria a chave em {where}).", key="GEMINI_API_KEY",
                                        where="aistudio.google.com"))
+
+    def voice_error(exc: gemini.GeminiError) -> HTTPException:
+        if exc.status == 429:  # the voice has its own small free quota, apart from the chat's
+            return HTTPException(429, t("A voz atingiu o limite do plano gratuito do Gemini; tenta daqui a um minuto."))
+        return HTTPException(502, str(exc))
+
+    @app.post("/api/bliss/voice")
+    def bliss_voice(body: VoiceBody):
+        """One of Bliss's answers read aloud (a WAV, all at once). Always Gemini's voice: it needs GEMINI_API_KEY."""
+        voice_key()
         try:
             audio = gemini.speak(body.text)
         except gemini.GeminiError as exc:
-            if exc.status == 429:  # the voice has its own small free quota, apart from the chat's
-                raise HTTPException(429, t("A voz atingiu o limite do plano gratuito do Gemini; tenta daqui a um "
-                                           "minuto.")) from exc
-            raise HTTPException(502, str(exc)) from exc
+            raise voice_error(exc) from exc
         return Response(content=audio, media_type="audio/wav")
+
+    @app.post("/api/bliss/voice/stream")
+    def bliss_voice_stream(body: VoiceBody):
+        """The same, as it is made: 16-bit mono PCM pieces (X-Sample-Rate says the rate), so the app starts
+        playing after the first one instead of after the whole answer. Errors before the first piece are HTTP
+        errors like /voice's (the app then tries /voice); a later one just ends the sound."""
+        voice_key()
+        pieces = gemini.speak_stream(body.text)
+        try:
+            rate, first = next(pieces)
+        except StopIteration:
+            raise HTTPException(502, t("O Gemini não devolveu som.")) from None
+        except gemini.GeminiError as exc:
+            raise voice_error(exc) from exc
+
+        def rest():
+            yield first
+            try:
+                for _, pcm in pieces:
+                    yield pcm
+            except gemini.GeminiError:
+                logging.getLogger("jobradar").warning("A voz do Bliss parou a meio")
+
+        return StreamingResponse(rest(), media_type=f"audio/L16;rate={rate};channels=1",
+                                 headers={"X-Sample-Rate": str(rate), "Cache-Control": "no-store"})
 
     @app.patch("/api/jobs/{uid:path}")
     def update_job(uid: str, body: JobUpdate):

@@ -511,7 +511,12 @@ details textarea.ai-text { min-height: 260px; }
 .bliss-action { margin-top: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); }
 .bliss-action p { margin: 0 0 8px; white-space: pre-wrap; }
 .bliss-action p.muted { margin: 0; }
-.bliss-action-buttons { display: flex; gap: 6px; flex-wrap: wrap; }
+.bliss-action-buttons { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.bliss-action.done { border-color: var(--line, var(--muted)); }  /* done: a quieter card, with its Undo */
+.bliss-action.undone { border-style: dashed; border-color: var(--muted); opacity: .75; }
+.bliss-action .error-text { color: var(--danger); }
+.bliss-toggle[aria-pressed="false"] { opacity: .45; }  /* ⚡ / 🔊 off: dimmed */
+.bliss-toggle[aria-pressed="true"] { opacity: 1; background: var(--accent-soft); }
 .bliss-say { margin-top: 6px; padding: 2px 6px; border: 0; border-radius: 6px; background: none; cursor: pointer; font-size: 15px; opacity: .7; }
 .bliss-say:hover { opacity: 1; background: var(--surface); }
 .bliss-input { display: flex; gap: 8px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--border); }

@@ -9,15 +9,20 @@ from __future__ import annotations
 
 import base64
 import io
+import json
 import os
 import re
 import wave
+from collections.abc import Iterator
 
 import httpx
 
 from .i18n import t
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# the voice while it is being made: one server-sent event per piece of audio
+STREAM = "https://generativelanguage.googleapis.com/v1beta/models/{model}:streamGenerateContent?alt=sse"
+VOICE_MODEL = "gemini-3.8-flash-lite-tts"
 MODELS = "https://generativelanguage.googleapis.com/v1beta/models"
 # the text models worth offering: gemini-3.5-flash-lite, gemini-3.8-flash, gemini-3.1-pro-preview...
 MODEL_RE = re.compile(r"^gemini-(\d+(?:\.\d+)?)-(flash-lite|flash|pro)(-preview)?$")
@@ -88,13 +93,64 @@ def generate(prompt: str, model: str, system: str = "", max_tokens: int = 8192,
     return text
 
 
-def speak(text: str, voice: str = "Charon", model: str = "gemini-3.8-flash-lite-tts",
-          client: httpx.Client | None = None, api_key: str | None = None) -> bytes:
-    """The text read aloud by one of Gemini's voices (Charon: a man's), as a WAV.
-    Only the text goes: the speech models read instructions aloud and refuse a systemInstruction."""
-    body = {"contents": [{"parts": [{"text": text}]}],
+def _speech_body(text: str, voice: str) -> dict:
+    """Only the text goes: the speech models read instructions aloud and refuse a systemInstruction."""
+    return {"contents": [{"parts": [{"text": text}]}],
             "generationConfig": {"responseModalities": ["AUDIO"],
                                  "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": voice}}}}}
+
+
+def _pcm(audio: dict) -> tuple[int, bytes]:
+    """(sample rate, 16-bit mono PCM) of one inlineData: raw L16 as it is, or a WAV without its header."""
+    data = base64.b64decode(audio.get("data") or "")
+    if data.startswith(b"RIFF"):
+        with wave.open(io.BytesIO(data)) as w:
+            return w.getframerate(), w.readframes(w.getnframes())
+    rate = re.search(r"rate=(\d+)", audio.get("mimeType", ""))
+    return (int(rate.group(1)) if rate else 24000), data
+
+
+def speak_stream(text: str, voice: str = "Charon", model: str = VOICE_MODEL, client: httpx.Client | None = None,
+                 api_key: str | None = None) -> Iterator[tuple[int, bytes]]:
+    """The text read aloud while Gemini makes it: (sample rate, 16-bit mono PCM) pieces, the first within a
+    second or so, instead of the whole answer's WAV at the end (streamGenerateContent, as server-sent events).
+    An error before the first piece raises GeminiError when the first piece is asked for, so the caller can
+    still answer with an HTTP error; one later just ends the stream."""
+    own = client is None
+    client = client or httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0))
+    try:
+        with client.stream("POST", STREAM.format(model=model), json=_speech_body(text, voice),
+                           headers={"x-goog-api-key": api_key or os.environ.get("GEMINI_API_KEY", "")}) as resp:
+            if resp.is_error:
+                resp.read()
+                raise _fail(resp)
+            for line in resp.iter_lines():
+                if not line.startswith("data:"):
+                    continue
+                try:
+                    event = json.loads(line[5:])
+                except ValueError:
+                    continue
+                candidates = event.get("candidates") or [{}]
+                for part in (candidates[0].get("content") or {}).get("parts") or []:
+                    if "inlineData" in part:
+                        rate, pcm = _pcm(part["inlineData"])
+                        if pcm:
+                            yield rate, pcm
+    except httpx.TimeoutException as exc:
+        raise GeminiError(t("O Gemini demorou demasiado a responder. Tenta outra vez.")) from exc
+    except httpx.HTTPError as exc:
+        raise GeminiError(t("Sem ligação à API do Gemini.")) from exc
+    finally:
+        if own:
+            client.close()
+
+
+def speak(text: str, voice: str = "Charon", model: str = VOICE_MODEL,
+          client: httpx.Client | None = None, api_key: str | None = None) -> bytes:
+    """The text read aloud by one of Gemini's voices (Charon: a man's), as a WAV, all at once. The app plays
+    speak_stream() as it comes, and falls back to this when the stream can't start."""
+    body = _speech_body(text, voice)
     own = client is None
     client = client or httpx.Client(timeout=httpx.Timeout(60.0, connect=10.0))
     try:
