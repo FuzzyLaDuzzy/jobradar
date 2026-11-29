@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config as config_mod
-from . import bliss, discover, gemini, i18n, levels, link, message, profile, salary, scoring, skills, watch
+from . import bliss, discover, gemini, i18n, levels, link, message, practice, profile, salary, scoring, skills, watch
 from .i18n import t
 from .db import STATUSES, Database
 from .filters import reason_label
@@ -134,6 +134,21 @@ class BlissBody(BaseModel):
 
 class VoiceBody(BaseModel):
     text: str = Field(min_length=1, max_length=1500)
+
+
+class PracticeBody(BaseModel):
+    """🎤 Mock interview: the language to hold it in (none: the app's)."""
+
+    language: Literal["pt", "en"] | None = None
+
+
+class PracticeAnswer(BaseModel):
+    """One answer of the mock interview, with the question it answers and what a good answer shows."""
+
+    question: str = Field(min_length=1, max_length=400)
+    about: str = Field("", max_length=300)
+    answer: str = Field(min_length=1, max_length=3000)
+    language: Literal["pt", "en"] | None = None
 
 
 class AiBody(BaseModel):
@@ -534,6 +549,27 @@ def create_app(
     @app.post("/api/jobs/{uid:path}/cv")
     def job_cv(uid: str):
         return ai_text(uid, message.tailor)
+
+    def practice_call(uid: str, call):
+        job = db.get(uid)
+        if job is None:
+            raise HTTPException(404, t("Vaga não encontrada"))
+        try:
+            return with_ai(lambda cfg: call(job, cfg))
+        except practice.PracticeError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/jobs/{uid:path}/practice")
+    def practice_start(uid: str, body: PracticeBody):
+        """🎤 Mock interview: the questions for this job."""
+        return {"questions": practice_call(uid, lambda job, cfg: practice.questions(job, cfg, llm_client, body.language))}
+
+    @app.post("/api/jobs/{uid:path}/practice/answer")
+    def practice_answer(uid: str, body: PracticeAnswer):
+        """🎤 Mock interview: the feedback on one answer (a score from 1 to 5, what was good, what was missing, a
+        stronger answer from the profile's facts)."""
+        return practice_call(uid, lambda job, cfg: practice.feedback(job, body.question, body.about, body.answer, cfg,
+                                                                    llm_client, body.language))
 
     @app.post("/api/bliss")
     def bliss_reply(body: BlissBody):

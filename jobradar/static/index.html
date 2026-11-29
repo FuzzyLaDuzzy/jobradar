@@ -237,6 +237,7 @@
                 {{ j.cvBusy ? t('A analisar…') : (j.cv ? t('↻ Analisar de novo') : t('🧩 Ajustar o CV')) }}
               </button>
               <button class="btn" @click="openBliss(j)">{{ t('💬 Perguntar ao Bliss sobre esta vaga') }}</button>
+              <button class="btn" @click="practiceJob(j)">{{ t('🎤 Entrevista de treino') }}</button>
               <button class="btn" v-if="canFollow(j)" @click="findCompany(j.company)"
                       :title="t('Procurar o site de carreiras da {company} e receber as vagas dela diretamente', { company: j.company })">{{ t('＋ Seguir empresa') }}</button>
             </div>
@@ -562,6 +563,7 @@
         <button type="button" class="btn icon" @click="addOpen = false" :aria-label="t('Fechar')">✕</button>
       </header>
       <p class="muted small">{{ t('Para vagas que encontraste noutro sítio (LinkedIn, um amigo…). Fica nas Guardadas e acompanhas como as outras.') }}</p>
+      <p class="from-site" v-if="newJob.from">📌 {{ t('Vinda de {site}: confirma os campos e carrega em Adicionar.', { site: newJob.from }) }}</p>
       <label>{{ t('Link da vaga') }}
         <span class="link-row">
           <input ref="newUrl" v-model="newJob.url" type="url" maxlength="2000" placeholder="https://…">
@@ -575,6 +577,14 @@
       <label>{{ t('Empresa') }}<input v-model="newJob.company" maxlength="200"></label>
       <label>{{ t('Localização') }}<input v-model="newJob.location" maxlength="200" :placeholder="t('ex.: Lisboa (híbrido)')"></label>
       <label>{{ t('Notas') }}<textarea v-model="newJob.notes" maxlength="5000"></textarea></label>
+      <!-- 📌 the bookmark that sends a job from LinkedIn, Indeed or any site here (app.js, saveToJobRadar) -->
+      <details class="bookmarklet-help">
+        <summary>📌 {{ t('Guardar vagas do LinkedIn, Indeed ou de qualquer site com um clique') }}</summary>
+        <p class="muted small">{{ t('Arrasta este botão para a barra de favoritos do navegador. Depois, na página de uma vaga, carrega nele: a vaga abre aqui, preenchida, para confirmares.') }}</p>
+        <a class="btn bookmarklet" :href="bookmarklet" draggable="true"
+           @click.prevent="showToast(t('Arrasta o botão para a barra de favoritos: é lá que se usa.'))">📌 {{ t('Guardar no JobRadar') }}</a>
+        <p class="muted small">{{ t('Se selecionares texto na página antes de carregar, é ele que fica como descrição. Funciona com o JobRadar aberto.') }}</p>
+      </details>
       <p class="alert" v-if="addError">{{ addError }}</p>
       <footer>
         <button type="button" class="btn" @click="addOpen = false">{{ t('Cancelar') }}</button>
@@ -674,7 +684,25 @@
         <div class="bliss-bubble">
           <p class="bliss-write-title" v-if="m.write">✉ {{ writeName(m.write.kind) }} · {{ m.write.title }}</p>
           <p v-if="m.writing" class="muted">{{ t('A escrever…') }}</p>
-          <p v-else-if="!m.card">{{ blissText(m) }}</p>
+          <p class="bliss-q-step" v-if="m.question">🎤 {{ t('Pergunta {step} de {total}', m.question) }}</p>
+          <p v-if="!m.writing && !m.card && !m.feedback">{{ blissText(m) }}</p>
+          <!-- 🎤 mock interview: the feedback on one answer -->
+          <div class="bliss-feedback" v-if="m.feedback">
+            <div class="score-dots" :aria-label="t('Nota {score} de 5', { score: m.feedback.score })">
+              <i v-for="n in 5" :key="n" :class="{ on: n <= m.feedback.score }" :style="{ '--n': n }"></i>
+              <b>{{ m.feedback.score }}/5</b>
+            </div>
+            <p v-if="m.feedback.good"><span class="fb-label good">{{ t('O que fizeste bem') }}</span> {{ m.feedback.good }}</p>
+            <p v-if="m.feedback.missing"><span class="fb-label">{{ t('O que faltou') }}</span> {{ m.feedback.missing }}</p>
+            <details v-if="m.feedback.better">
+              <summary>{{ t('Uma resposta mais forte') }}</summary>
+              <p class="better">{{ m.feedback.better }}</p>
+            </details>
+          </div>
+          <div class="bliss-practice-end" v-if="m.practiceEnd">
+            <span v-for="(s, k) in m.practiceEnd.scores" :key="k" class="badge" :style="{ '--n': k }"
+                  :class="s >= 4 ? 'applied' : s >= 3 ? '' : 'warn'">{{ k + 1 }} · {{ s }}/5</span>
+          </div>
           <div class="bliss-write-buttons" v-if="m.write && !m.writing">
             <button class="btn" v-if="!m.error" @click="copyText(m.text)">{{ t('Copiar') }}</button>
             <button class="btn" @click="runWrite(m.write, m)">{{ t('Outra versão') }}</button>
@@ -719,8 +747,17 @@
         <div class="bliss-bubble typing" :aria-label="t('O Bliss está a escrever…')"><span></span><span></span><span></span></div>
       </div>
     </transition-group>
+    <transition name="drop">
+    <div class="bliss-practice" v-if="practice">
+      <span>🎤 {{ t('Entrevista de treino') }} · <template v-if="!practice.questions.length">{{ t('a preparar as perguntas…') }}</template><template v-else>{{ t('pergunta {i} de {n}', { i: Math.min(practice.index + 1, practice.questions.length), n: practice.questions.length }) }}</template></span>
+      <button type="button" class="btn ghost" @click="stopPractice(true)">{{ t('Terminar') }}</button>
+    </div>
+    </transition>
     <form class="bliss-input" @submit.prevent="sendBliss(bliss.draft)">
-      <textarea v-model="bliss.draft" rows="2" maxlength="4000" :placeholder="t('Escreve ao Bliss…')"
+      <button type="button" class="btn icon mic" v-if="canListen" :class="{ on: listening }" @click="toggleListening"
+              :aria-pressed="listening" :title="listening ? t('Parar de ouvir') : t('Falar em vez de escrever')"
+              :aria-label="listening ? t('Parar de ouvir') : t('Falar em vez de escrever')">🎤</button>
+      <textarea v-model="bliss.draft" rows="2" maxlength="4000" :placeholder="practice ? t('Escreve a tua resposta…') : t('Escreve ao Bliss…')"
                 :aria-label="t('Mensagem para o Bliss')" @keydown.enter.exact.prevent="sendBliss(bliss.draft)"></textarea>
       <button class="btn primary" :disabled="bliss.busy || !bliss.draft.trim()">{{ t('Enviar') }}</button>
     </form>

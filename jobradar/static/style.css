@@ -691,6 +691,34 @@ details[open] > summary::before { transform: rotate(45deg); }
   to { clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0)); }
 }
 
+/* 🎤 mock interview: which question it is, the feedback card (a score in dots that pop in one by one, what went
+   well, what was missing, a stronger answer), the bar over the box while it runs, the 🎤 that listens */
+.bliss-q-step { margin: 0 0 4px; font-size: 12px; font-weight: 700; color: var(--accent); letter-spacing: .02em; }
+.bliss-feedback { display: grid; gap: 7px; }
+.bliss-feedback p { margin: 0; }
+.score-dots { display: flex; align-items: center; gap: 5px; }
+.score-dots i { width: 11px; height: 11px; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--border); }
+.score-dots i.on { background: var(--accent); border-color: var(--accent); animation: pop .4s var(--ease-spring) backwards; animation-delay: calc(var(--n) * 90ms); }
+.score-dots b { margin-left: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.fb-label { display: inline-block; margin-right: 4px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--warn); }
+.fb-label.good { color: var(--accent); }
+.bliss-feedback .better { margin-top: 6px; padding: 8px 10px; white-space: pre-wrap; border-left: 3px solid var(--accent); border-radius: 6px; background: var(--surface); }
+.bliss-practice-end { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.bliss-practice-end .badge { animation: pop .4s var(--ease-spring) backwards; animation-delay: calc(var(--n) * 80ms); }
+.bliss-practice {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 12px;
+  border-top: 1px solid var(--border); background: var(--accent-soft); font-size: 13px;
+}
+.bliss-input .mic { flex: none; align-self: flex-end; }
+.bliss-input .mic.on { color: var(--danger); border-color: var(--danger); animation: listening 1.2s ease-in-out infinite; }
+@keyframes listening { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--danger) 25%, transparent); } }
+
+/* 📌 Save to JobRadar: where the job came from, and the bookmark to drag (it wiggles now and then: drag me) */
+.from-site { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 13px; animation: pop .45s var(--ease-spring); }
+.bookmarklet-help { padding: 10px 12px; border: 1px dashed var(--border); border-radius: 10px; }
+.bookmarklet-help p { margin: 6px 0; }
+.btn.bookmarklet { display: inline-flex; margin: 4px 0; cursor: grab; text-decoration: none; animation: wiggle 5s ease-in-out 1s infinite; }
+
 /* fewer animations for those who asked for less movement in their system */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }

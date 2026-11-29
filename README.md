@@ -8,6 +8,8 @@ A local app for anyone looking for a job in Portugal, whatever the job and whate
 
 ![JobRadar](docs/screenshot.png)
 
+**▶ [Try it in your browser](https://fuzzyladuzzy.github.io/porfolio/jobradar-demo/)**: the real interface with made-up jobs, nothing to install. The AI's answers there are pre-written and nothing leaves the page ([`demo/`](demo/README.md)).
+
 ## Where it looks
 
 Out of the box ([`config.example.yaml`](config.example.yaml)) it reads these job boards and companies. Each one has been checked against its real site; add any other company on the same platforms in a few lines (see [Find the companies in your area](#find-the-companies-in-your-area)).
@@ -98,6 +100,8 @@ LinkedIn, Indeed and Glassdoor are left out on purpose (see [Limitations](#limit
 - **Português or English**: ☰ Menu → 🌐 changes the whole app, the error messages and what the AI writes for you.
 - **Light or dark**: ☰ Menu → ☾/☀ (until you choose, it follows your system).
 - **Bliss, the assistant**: the button in the corner opens a chat beside the list (the whole screen on a phone). Ask about your search and the app ("why do I have so few new jobs?", "which jobs should I look at first?"), or say what you're after ("I want a software engineer job in Braga"): Bliss shows the jobs you already have that fit and proposes changing the search. Tell Bliss what to do and it does it: "add Docker to my skills", "I applied to this one", "save this job: <link>", "watch acme.pt/careers", "stop showing me Randstad". With ⚡ on (the default), what you ask for happens at once and each change has **Undo**; what Bliss only suggests waits for **Confirm**. With ⚡ off, everything waits for Confirm. Links are only opened if you wrote them in the chat yourself, never ones from a job's text. Ask for a cover letter, an application message, a follow-up email, interview prep or CV adjustments and Bliss writes it in the chat, with **Copy** and **Another version**. When you open it, it sums up what changed since last time: new jobs, and applications that just reached 7 days with no reply. 🔊 reads an answer aloud with Gemini's voice, starting within about a second as the audio arrives, and Bliss moves its mouth while it talks; the 🔊 at the top reads every answer aloud on its own. Bliss answers from a summary of your data (your profile, the jobs, the sources and what was cut, never your notes or contact details) and the conversation stays on your device. It needs the Gemini key, or the Claude key to write and the Gemini key for the voice.
+- **Practice interviews with Bliss**: 🎤 Practice interview on any job (or ask Bliss: "give me a practice interview for the Bosch job") asks five questions an interviewer would ask for that job, one at a time and read aloud when the voice is on. Answer by typing or by talking (🎤, the browser's speech recognition), and after each answer you get a score from 1 to 5, what went well, what was missing and a stronger answer built only from your profile's facts. At the end, your average.
+- **Save to JobRadar from any site**: + Add job has a 📌 button to drag to your bookmarks bar. On a job's page on LinkedIn, Indeed or a company's site, click it and the job opens in + Add job, filled in (the page's schema.org JobPosting first, then the page itself; text you selected becomes the description), for you to check and add. The job travels in the address after #, which browsers never send to any server, and it is saved only when you press Add.
 
 <p>
   <img src="docs/profile.png" alt="Your profile, filled in from a CV" width="49%">

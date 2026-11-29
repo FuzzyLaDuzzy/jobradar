@@ -413,6 +413,41 @@ const EN = {
   "Não deu para anular: {error}": "Couldn't undo: {error}",
   "↩ Anular": "↩ Undo",
   "↩ Anulado": "↩ Undone",
+  // 🎤 mock interview, and talking to Bliss
+  "Faz-me uma entrevista de treino": "Give me a practice interview",
+  "Junta Docker às minhas competências": "Add Docker to my skills",
+  "Entrevista de treino para «{title}»: 5 perguntas, uma de cada vez. Responde por escrito ou carrega no 🎤 para falar.":
+    "Practice interview for “{title}”: 5 questions, one at a time. Type your answers or tap 🎤 to speak.",
+  "Muito bem: estás pronto.": "Very good: you're ready.",
+  "Bom ponto de partida: revê as respostas mais fortes.": "A good start: go over the stronger answers.",
+  "Vale a pena treinar outra vez, com as respostas mais fortes à frente.": "Worth practising again, with the stronger answers in front of you.",
+  "Fim da entrevista de treino: média de {avg} em 5. {verdict}": "End of the practice interview: {avg} out of 5 on average. {verdict}",
+  "Entrevista de treino terminada.": "Practice interview ended.",
+  "Este navegador não reconhece a voz: escreve a mensagem.": "This browser can't recognise speech: type the message.",
+  "O microfone não está disponível ({error}).": "The microphone isn't available ({error}).",
+  "Pergunta {step} de {total}": "Question {step} of {total}",
+  "Nota {score} de 5": "Score {score} out of 5",
+  "O que fizeste bem": "What went well",
+  "O que faltou": "What was missing",
+  "Uma resposta mais forte": "A stronger answer",
+  "Entrevista de treino": "Practice interview",
+  "🎤 Entrevista de treino": "🎤 Practice interview",
+  "a preparar as perguntas…": "preparing the questions…",
+  "pergunta {i} de {n}": "question {i} of {n}",
+  "Terminar": "End",
+  "Escreve a tua resposta…": "Type your answer…",
+  "Falar em vez de escrever": "Speak instead of typing",
+  "Parar de ouvir": "Stop listening",
+  // 📌 Save to JobRadar, from other sites
+  "Vinda de {site}: confirma os campos e carrega em Adicionar.": "From {site}: check the fields and press Add.",
+  "Guardar vagas do LinkedIn, Indeed ou de qualquer site com um clique": "Save jobs from LinkedIn, Indeed or any site in one click",
+  "Arrasta este botão para a barra de favoritos do navegador. Depois, na página de uma vaga, carrega nele: a vaga abre aqui, preenchida, para confirmares.":
+    "Drag this button to your browser's bookmarks bar. Then, on a job's page, click it: the job opens here, filled in, for you to check.",
+  "Arrasta o botão para a barra de favoritos: é lá que se usa.": "Drag the button to your bookmarks bar: that's where it works.",
+  "Guardar no JobRadar": "Save to JobRadar",
+  "Se selecionares texto na página antes de carregar, é ele que fica como descrição. Funciona com o JobRadar aberto.":
+    "If you select text on the page before clicking, that becomes the description. JobRadar needs to be running.",
+  "Não deu para ler a vaga que veio do outro site.": "Couldn't read the job sent from the other site.",
   "Quero um trabalho de software engineer na zona de {area}": "I want a software engineer job in the {area} area",
   "Quero um trabalho de software engineer": "I want a software engineer job",
   "Que vagas devo ver primeiro?": "Which jobs should I look at first?",
@@ -517,6 +552,8 @@ function saveFlag(key, on) {
 // Kept outside Vue's state: a proxied AudioContext refuses its own methods.
 let voiceContext = null;
 let voicePlayback = null; // { stop() } of the answer being read aloud as it streams
+let recognizer = null; // 🎤 the browser's speech recognition while it listens (outside Vue's state, like the audio)
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
 function pcmToFloat(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length - (bytes.length % 2));
@@ -589,6 +626,56 @@ function fileAsBase64(file) {
 // A list of short words as removable tags: Enter, a comma or leaving the field adds what was typed.
 // Bliss's face, "Radar vivo" (the gradients #bliss-bg and #bliss-sweep are in index.html).
 // talking: while 🔊 reads an answer aloud, the smile becomes a mouth that moves (style.css)
+// 📌 "Save to JobRadar": the bookmark that sends the job on the page you're reading (LinkedIn, Indeed, a careers
+// site) to JobRadar's + Add job, filled in for you to check. It runs on that site and reads the page (its
+// schema.org JobPosting first, then the usual places; text you selected wins as the description), then opens
+// JobRadar with the job in the address's #fragment, which browsers never send to any server. No comments inside:
+// the page turns this function's own text into the bookmark (bookmarklet, below).
+function saveToJobRadar(origin) {
+  var d = document;
+  var job = {};
+  var text = function (selector) {
+    var e = d.querySelector(selector);
+    return e ? (e.innerText || e.textContent || "").trim() : "";
+  };
+  var plain = function (html) {
+    var lines = String(html || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n").replace(/<li[^>]*>/gi, "• ");
+    return new DOMParser().parseFromString(lines, "text/html").body.textContent || "";
+  };
+  var visit = function (x) {
+    if (!x || typeof x !== "object" || job.title) return;
+    if (Array.isArray(x)) { x.forEach(visit); return; }
+    if (x["@graph"]) visit(x["@graph"]);
+    if ([].concat(x["@type"] || []).indexOf("JobPosting") < 0) return;
+    var org = x.hiringOrganization || {};
+    var address = ([].concat(x.jobLocation || [])[0] || {}).address || {};
+    job.title = x.title || "";
+    job.company = typeof org === "string" ? org : org.name || "";
+    job.location = typeof address === "string" ? address : [address.addressLocality, address.addressRegion]
+      .filter(function (v, i, all) { return v && all.indexOf(v) === i; }).join(", ");
+    job.description = plain(x.description);
+    job.posted_at = String(x.datePosted || "").slice(0, 10);
+  };
+  d.querySelectorAll("script[type='application/ld+json']").forEach(function (s) {
+    try { visit(JSON.parse(s.textContent)); } catch (e) { return; }
+  });
+  job.title = job.title || text(".job-details-jobs-unified-top-card__job-title, .jobs-unified-top-card__job-title, .top-card-layout__title, .jobsearch-JobInfoHeader-title, [data-testid='jobsearch-JobInfoHeader-title'], h1") || d.title;
+  job.company = job.company || text(".job-details-jobs-unified-top-card__company-name, .jobs-unified-top-card__company-name, .topcard__org-name-link, [data-testid='inlineHeader-companyName'], [data-company-name]");
+  job.location = job.location || text(".job-details-jobs-unified-top-card__primary-description-container .tvm__text, .topcard__flavor--bullet, [data-testid='inlineHeader-companyLocation'], [data-testid='job-location']");
+  job.description = job.description || text("#job-details, .jobs-description__content, .description__text, #jobDescriptionText");
+  var chosen = String(window.getSelection() || "").trim();
+  if (chosen.length > 60) job.description = chosen;
+  var id = location.href.match(/currentJobId=(\d+)/);
+  job.url = id ? "https://www.linkedin.com/jobs/view/" + id[1] + "/" : location.href.split("#")[0];
+  job.from = location.hostname.replace(/^www\./, "");
+  var limits = { title: 200, company: 200, location: 200, description: 15000, url: 2000, posted_at: 10, from: 100 };
+  Object.keys(limits).forEach(function (k) {
+    job[k] = String(job[k] || "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, limits[k]);
+  });
+  var packed = btoa(unescape(encodeURIComponent(JSON.stringify(job))));
+  window.open(origin + "/#add=" + encodeURIComponent(packed), "jobradar");
+}
+
 // ---- motion: the system's "reduce motion" turns every effect below off (the CSS ones too, style.css) ----
 const motionOff = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 // a hidden page (a background tab) gets no animation frames: numbers go straight to their value there
@@ -808,6 +895,10 @@ createApp({
         opening: false, // opening: the first moments after it opens, when the messages come in one by one
         auto: loadFlag(BLISS_AUTO_KEY, true), readAloud: loadFlag(BLISS_READ_KEY, false) },
       blissVoice: false, // 🔊 needs GEMINI_API_KEY (Gemini's voice, whatever AI writes the answers)
+      // 🎤 mock interview: { uid, title, language, questions: [{q, about}], index, scores, busy } while it runs
+      practice: null,
+      listening: false, // 🎤 the browser is turning what you say into the message
+      canListen: !!Recognition,
       speaking: null, // the message being read aloud
       blissAudio: null,
     };
@@ -819,12 +910,20 @@ createApp({
       return this.sourcesOpen || this.settingsOpen || this.addOpen || this.keysOpen || this.follow.open ||
         this.marketOpen || this.profileOpen || this.triage.open || this.pagesOpen;
     },
+    // 📌 the "Save to JobRadar" bookmark for this JobRadar (its address: the port, on a phone too; the folder
+    // when it isn't served at the root, as the live demo)
+    bookmarklet() {
+      const home = location.origin + location.pathname.replace(/\/[^/]*$/, "");
+      return "javascript:" + encodeURIComponent(`(${saveToJobRadar.toString()})(${JSON.stringify(home)})`);
+    },
     blissSuggestions() {
       const area = this.bliss.area && this.bliss.area[0].toUpperCase() + this.bliss.area.slice(1); // "braga" → "Braga"
       return [
         area ? this.t("Quero um trabalho de software engineer na zona de {area}", { area }) : this.t("Quero um trabalho de software engineer"),
         this.t("Que vagas devo ver primeiro?"),
         this.t("Porque tenho poucas vagas novas?"),
+        this.t("Faz-me uma entrevista de treino"),
+        this.t("Junta Docker às minhas competências"),
       ];
     },
     darkNow() {
@@ -1114,7 +1213,8 @@ createApp({
       this.progress = { total: 0, done: 0, waiting: [] };
       const poll = setInterval(async () => {
         try {
-          this.progress = await this.api("/api/refresh/progress");
+          const now = await this.api("/api/refresh/progress");
+          if (this.refreshing) this.progress = now; // an answer that arrives after the search doesn't bring the bar back
         } catch {
           /* the bar just waits for the next one */
         }
@@ -1319,6 +1419,27 @@ createApp({
       this.addError = "";
       this.addOpen = true;
       this.$nextTick(() => this.$refs.newUrl?.focus());
+    },
+
+    // 📌 a job sent by the "Save to JobRadar" bookmark: it comes in the address (#add=…), opens in + Add job for
+    // you to check, and is saved only when you press Add. Any site could make such a link, so it only fills the form.
+    addFromHash() {
+      const found = location.hash.match(/^#add=(.+)$/);
+      if (!found) return;
+      history.replaceState(null, "", location.pathname + location.search); // a reload doesn't open it again
+      try {
+        const job = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(found[1])))));
+        const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+        const url = text(job.url, 2000);
+        this.newJob = { ...EMPTY_JOB(), title: text(job.title, 200), company: text(job.company, 200),
+          location: text(job.location, 200), url: /^https?:\/\//i.test(url) ? url : "", description: text(job.description, 20000),
+          posted_at: /^\d{4}-\d{2}-\d{2}$/.test(job.posted_at || "") ? job.posted_at : "", from: text(job.from, 100) };
+        this.addError = "";
+        this.addOpen = true;
+        this.$nextTick(() => this.$refs.newTitle?.focus());
+      } catch {
+        this.showToast(this.t("Não deu para ler a vaga que veio do outro site."));
+      }
     },
 
     // ✂ tab, after saving a cut job: the filter change that would have kept it (only if you click it)
@@ -1807,6 +1928,8 @@ createApp({
     async sendBliss(text) {
       text = (text || "").trim();
       if (!text || this.bliss.busy) return;
+      if (recognizer) recognizer.stop(); // sent: the 🎤 stops listening
+      if (this.practice && this.practice.questions.length) return this.answerPractice(text); // an interview answer
       const asked = { role: "user", text };
       this.bliss.messages.push(asked);
       this.bliss.draft = "";
@@ -1832,6 +1955,10 @@ createApp({
             this.runWrite(action);
             continue;
           }
+          if (action.type === "practice") { // a mock interview: changes nothing either, starts after the answer shows
+            setTimeout(() => this.startPractice(action), 0);
+            continue;
+          }
           const card = { role: "bliss", local: true, card: true, text: "", action, actionState: "pending" };
           if (["search", "skills"].includes(action.type)) card.before = (await this.api("/api/profile")).profile;
           this.bliss.messages.push(card);
@@ -1849,6 +1976,134 @@ createApp({
       }
       if (said && said.text && this.bliss.readAloud && this.blissVoice) this.speak(said, false);
       for (const card of now) await this.confirmAction(card); // one after the other: a search change, then a search
+    },
+
+    // ---- 🎤 mock interview: the questions one at a time (read aloud when the voice is on), feedback on each answer.
+    // Everything stays local in the chat: the interview never goes into Bliss's conversation history.
+    practiceJob(job) {
+      this.openBliss(job);
+      this.startPractice({ uid: job.uid });
+    },
+
+    async startPractice(action) {
+      const job = this.jobs.find((j) => j.uid === action.uid);
+      if (!job) return;
+      this.stopPractice(false);
+      this.bliss.messages.push({ role: "bliss", local: true, text: this.t(
+        "Entrevista de treino para «{title}»: 5 perguntas, uma de cada vez. Responde por escrito ou carrega no 🎤 para falar.",
+        { title: job.title }) });
+      this.practice = { uid: job.uid, title: job.title, language: action.language || null, questions: [], index: 0,
+        scores: [], busy: true };
+      const running = this.practice;
+      this.scrollBliss();
+      try {
+        const out = await this.api(`/api/jobs/${encodeURIComponent(job.uid)}/practice`, { method: "POST",
+          body: JSON.stringify({ language: action.language || null }) });
+        if (this.practice !== running) return; // ended or restarted meanwhile
+        running.questions = out.questions;
+        running.busy = false;
+        this.askPractice();
+      } catch (e) {
+        if (this.practice === running) this.practice = null;
+        this.bliss.messages.push({ role: "bliss", text: e.message, error: true });
+      } finally {
+        this.saveBliss();
+        this.scrollBliss();
+      }
+    },
+
+    askPractice() {
+      const p = this.practice;
+      this.bliss.messages.push({ role: "bliss", local: true, question: { step: p.index + 1, total: p.questions.length },
+        text: p.questions[p.index].q });
+      const asked = this.bliss.messages[this.bliss.messages.length - 1];
+      this.saveBliss();
+      this.scrollBliss();
+      if (this.blissVoice) this.speak(asked, false); // an interviewer asks out loud
+    },
+
+    async answerPractice(text) {
+      const p = this.practice;
+      if (/^(stop|parar|terminar|sair)[.!]?$/i.test(text)) {
+        this.bliss.draft = "";
+        return this.stopPractice(true);
+      }
+      const question = p.questions[p.index];
+      this.bliss.messages.push({ role: "user", text, local: true });
+      this.bliss.draft = "";
+      this.bliss.busy = p.busy = true;
+      this.stopSpeaking();
+      this.scrollBliss();
+      try {
+        const fb = await this.api(`/api/jobs/${encodeURIComponent(p.uid)}/practice/answer`, { method: "POST",
+          body: JSON.stringify({ question: question.q, about: question.about, answer: text.slice(0, 3000), language: p.language }) });
+        if (this.practice !== p) return;
+        p.scores.push(fb.score);
+        this.bliss.messages.push({ role: "bliss", local: true, feedback: fb, text: [fb.good, fb.missing].filter(Boolean).join(" ") });
+        p.index++;
+        if (p.index < p.questions.length) this.askPractice();
+        else this.finishPractice();
+      } catch (e) {
+        this.bliss.draft = text; // the answer goes back to the box, to send again
+        this.bliss.messages.push({ role: "bliss", text: e.message, error: true });
+      } finally {
+        this.bliss.busy = false;
+        if (this.practice) this.practice.busy = false;
+        this.saveBliss();
+        this.scrollBliss();
+      }
+    },
+
+    finishPractice() {
+      const scores = [...this.practice.scores];
+      const avg = Math.round((10 * scores.reduce((a, b) => a + b, 0)) / scores.length) / 10;
+      const verdict = avg >= 4 ? this.t("Muito bem: estás pronto.") : avg >= 3 ? this.t("Bom ponto de partida: revê as respostas mais fortes.")
+        : this.t("Vale a pena treinar outra vez, com as respostas mais fortes à frente.");
+      this.bliss.messages.push({ role: "bliss", local: true, practiceEnd: { avg, scores },
+        text: this.t("Fim da entrevista de treino: média de {avg} em 5. {verdict}", { avg, verdict }) });
+      this.practice = null;
+      if (avg >= 4) setTimeout(() => celebrate(innerWidth - 190, innerHeight / 2, "big"), 250);
+      const said = this.bliss.messages[this.bliss.messages.length - 1];
+      if (this.blissVoice) setTimeout(() => this.speak(said, false), 300);
+    },
+
+    stopPractice(say = true) {
+      if (!this.practice) return;
+      this.practice = null;
+      this.stopSpeaking();
+      if (say) {
+        this.bliss.messages.push({ role: "bliss", local: true, text: this.t("Entrevista de treino terminada.") });
+        this.saveBliss();
+        this.scrollBliss();
+      }
+    },
+
+    // 🎤 talking instead of typing: the browser's speech recognition writes into the box, and you send it
+    toggleListening() {
+      if (recognizer) return recognizer.stop();
+      if (!Recognition) return this.showToast(this.t("Este navegador não reconhece a voz: escreve a mensagem."));
+      const rec = new Recognition();
+      const language = (this.practice && this.practice.language) || this.lang;
+      rec.lang = language === "en" ? "en-US" : "pt-PT";
+      rec.interimResults = true;
+      rec.continuous = true;
+      const before = this.bliss.draft ? this.bliss.draft.trimEnd() + " " : "";
+      rec.onresult = (e) => (this.bliss.draft = before + [...e.results].map((r) => r[0].transcript).join(""));
+      rec.onerror = (e) => {
+        if (!["aborted", "no-speech"].includes(e.error)) this.showToast(this.t("O microfone não está disponível ({error}).", { error: e.error }));
+      };
+      rec.onend = () => {
+        recognizer = null;
+        this.listening = false;
+      };
+      this.stopSpeaking(); // Bliss stops talking while you talk
+      recognizer = rec;
+      this.listening = true;
+      try {
+        rec.start();
+      } catch {
+        rec.onend();
+      }
     },
 
     toggleBlissAuto() {
@@ -2317,8 +2572,11 @@ createApp({
       this.$refs.tabsNav.querySelectorAll("button").forEach((b) => seen.observe(b));
     }
     this.updateInk();
+    // 📌 a job from the "Save to JobRadar" bookmark: on opening, or into this window if it was already open
+    addEventListener("hashchange", () => this.addFromHash());
     // links straight to a screen: /#mercado, /#perfil
-    if (location.hash === "#mercado") this.openMarket();
+    if (location.hash.startsWith("#add=")) this.addFromHash();
+    else if (location.hash === "#mercado") this.openMarket();
     else if (location.hash === "#perfil") this.openProfile();
     else this.checkWelcome();
   },

@@ -104,7 +104,7 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
     return f"<dados>\n{_inert(chr(10).join(lines))}\n</dados>"
 
 
-ACTIONS = ("status", "search", "skills", "note", "add_job", "watch", "exclude", "refresh", "write")
+ACTIONS = ("status", "search", "skills", "note", "add_job", "watch", "exclude", "refresh", "write", "practice")
 MAX_ACTIONS = 4  # in one answer: "add Docker and Kubernetes, save this job and look again" is three
 # where "exclude" writes: jobs from a company, with a word in the title, or with a word anywhere in the posting
 EXCLUDE_FIELDS = ("exclude_companies", "exclude_title_keywords", "exclude_keywords")
@@ -178,6 +178,11 @@ Regras:
     destacar no CV. Sem "language", o texto sai na língua do anúncio:
     junta "language": "pt" ou "en" só se a pessoa pedir uma língua. Escrever não muda nada e começa
     logo, sem Confirmar: no texto dizes só, numa frase, o que vais escrever; o texto aparece a seguir.
+  - {{"type": "practice", "uid": "..."}}: uma entrevista de treino para uma vaga ("faz-me uma entrevista",
+    "quero treinar para a entrevista da Bosch"): cinco perguntas, uma de cada vez, e uma avaliação de cada
+    resposta. Sem vaga dita, escolhe a que encaixa melhor das que a pessoa guardou ou a que se candidatou.
+    Junta "language" só se a pessoa pedir uma língua. Começa logo, sem Confirmar: no texto dizes só, numa
+    frase, para que vaga é a entrevista.
 - A app já te apresentou na primeira mensagem: não te apresentes nem cumprimentes outra vez; responde
   direto ao que te perguntam.
 - Para uma pesquisa por palavras ("quero um trabalho de X em Y"), primeiro mostras em "jobs" as vagas que
@@ -256,6 +261,13 @@ def _checked(action: dict, known: set[str], links: set[str]) -> dict | None:
         return out
     if kind == "refresh":
         return {"type": kind}
+    if kind == "practice":  # a mock interview: changes nothing, starts at once (like write)
+        if not has_job:
+            return None
+        out = {"type": kind, "uid": uid}
+        if action.get("language") in ("pt", "en"):
+            out["language"] = action["language"]
+        return out
     if kind == "search":
         return _search(action)
     if kind == "skills":

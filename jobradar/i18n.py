@@ -81,6 +81,8 @@ EN = {
     "O Gemini bloqueou o pedido ({reason}).": "Gemini blocked the request ({reason}).",
     "O Gemini não devolveu texto ({reason}).": "Gemini returned no text ({reason}).",
     "O Gemini não devolveu som.": "Gemini returned no sound.",
+    "A IA não devolveu perguntas. Tenta outra vez.": "The AI returned no questions. Try again.",
+    "A IA não devolveu uma avaliação. Tenta outra vez.": "The AI returned no assessment. Try again.",
     "O modelo recusou este pedido.": "The model declined this request.",
     "O modelo não devolveu nenhum texto.": "The model returned no text.",
     "A voz atingiu o limite do plano gratuito do Gemini; tenta daqui a um minuto.":
