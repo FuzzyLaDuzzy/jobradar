@@ -589,13 +589,110 @@ function fileAsBase64(file) {
 // A list of short words as removable tags: Enter, a comma or leaving the field adds what was typed.
 // Bliss's face, "Radar vivo" (the gradients #bliss-bg and #bliss-sweep are in index.html).
 // talking: while 🔊 reads an answer aloud, the smile becomes a mouth that moves (style.css)
+// ---- motion: the system's "reduce motion" turns every effect below off (the CSS ones too, style.css) ----
+const motionOff = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+// a hidden page (a background tab) gets no animation frames: numbers go straight to their value there
+const stillNumbers = () => motionOff() || document.hidden;
+
+// numbers that roll to their value on one shared clock: dozens of them cost one frame callback
+const tweens = new Set();
+function tick(now) {
+  for (const tw of tweens) {
+    const p = Math.min(1, (now - tw.start) / tw.duration);
+    tw.set(Math.round(tw.from + (tw.to - tw.from) * (1 - Math.pow(1 - p, 3)))); // ease-out
+    if (p >= 1) tweens.delete(tw);
+  }
+  if (tweens.size) requestAnimationFrame(tick);
+}
+function tween(from, to, duration, set) {
+  const tw = { from, to, duration, set, start: performance.now() };
+  tweens.add(tw);
+  if (tweens.size === 1) requestAnimationFrame(tick);
+  return tw;
+}
+
+// <count-up :value="n">: from 0 when it appears, then from the old value to the new one, with a little bump
+const CountUp = {
+  props: { value: { type: Number, default: 0 }, duration: { type: Number, default: 900 } },
+  data() {
+    return { shown: stillNumbers() ? Number(this.value) || 0 : 0, bump: false };
+  },
+  mounted() {
+    if (!stillNumbers()) this.run(0, Number(this.value) || 0);
+  },
+  beforeUnmount() {
+    if (this.tw) tweens.delete(this.tw);
+  },
+  watch: {
+    value(to) {
+      to = Number(to) || 0;
+      if (stillNumbers()) {
+        if (this.tw) tweens.delete(this.tw);
+        this.shown = to;
+        return;
+      }
+      this.run(this.shown, to);
+      this.bump = false;
+      this.$nextTick(() => (this.bump = true));
+    },
+  },
+  methods: {
+    run(from, to) {
+      if (this.tw) tweens.delete(this.tw);
+      this.tw = tween(from, to, this.duration, (v) => (this.shown = v));
+    },
+  },
+  template: `<span class="count-up" :class="{ bump }" @animationend="bump = false">{{ shown }}</span>`,
+};
+
+// a burst of colour where something good happened (★ saved, ✓ applied, 🎤 interview), and confetti rain
+// over the whole screen for an offer 🏆. Plain elements with CSS animations, gone after a second or two.
+const CONFETTI = ["#5fc39c", "#ffd166", "#a6f3d4", "#ef7a70", "#7cc4ff", "#c9a7ff"];
+function celebrate(x, y, kind = "burst") {
+  if (motionOff()) return;
+  const layer = document.createElement("div");
+  layer.className = `confetti ${kind}`;
+  layer.setAttribute("aria-hidden", "true");
+  const count = { burst: 18, big: 40, rain: 110 }[kind] || 18;
+  for (let i = 0; i < count; i++) {
+    const p = document.createElement("i");
+    const color = CONFETTI[i % CONFETTI.length];
+    if (kind === "rain") {
+      p.style.cssText = `left:${Math.random() * 100}vw;--drift:${(Math.random() - 0.5) * 220}px;` +
+        `--spin:${(Math.random() - 0.5) * 1440}deg;--delay:${Math.random() * 0.9}s;--dur:${2 + Math.random() * 1.6}s;background:${color}`;
+    } else {
+      const angle = Math.random() * Math.PI * 2;
+      const reach = (kind === "big" ? 70 : 34) + Math.random() * (kind === "big" ? 120 : 56);
+      p.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(angle) * reach}px;--dy:${Math.sin(angle) * reach - 24}px;` +
+        `--spin:${(Math.random() - 0.5) * 900}deg;--delay:${Math.random() * 0.08}s;background:${color}`;
+    }
+    if (i % 3 === 0) p.className = "round";
+    layer.appendChild(p);
+  }
+  document.body.appendChild(layer);
+  setTimeout(() => layer.remove(), kind === "rain" ? 4800 : 1500);
+}
+
+// a ring that spreads from where a button was pressed
+function ripple(e) {
+  const button = e.target.closest && e.target.closest(".btn, .bliss-job, .tabs button, .menu button");
+  if (!button || button.disabled || motionOff()) return;
+  const box = button.getBoundingClientRect();
+  const size = Math.max(box.width, box.height) * 2.2;
+  const wave = document.createElement("span");
+  wave.className = "ripple";
+  wave.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - box.left - size / 2}px;top:${e.clientY - box.top - size / 2}px`;
+  button.appendChild(wave);
+  wave.addEventListener("animationend", () => wave.remove());
+}
+
 const BlissFace = {
   props: { talking: Boolean },
   template: `<svg viewBox="0 0 120 120" aria-hidden="true">
     <circle cx="60" cy="60" r="56" fill="url(#bliss-bg)"/>
     <circle cx="60" cy="60" r="42" fill="none" stroke="#fff" stroke-opacity=".14" stroke-width="2"/>
     <circle cx="60" cy="60" r="25" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="2"/>
-    <path d="M60 60 L60 4 A56 56 0 0 1 108.5 32 Z" fill="url(#bliss-sweep)"/>
+    <path class="bliss-sweep" d="M60 60 L60 4 A56 56 0 0 1 108.5 32 Z" fill="url(#bliss-sweep)"/>
     <rect x="40" y="45" width="11" height="17" rx="5.5" fill="#fff"/>
     <rect x="69" y="45" width="11" height="17" rx="5.5" fill="#fff"/>
     <ellipse v-if="talking" class="bliss-mouth" cx="60" cy="78" rx="11" ry="7" fill="#fff"/>
@@ -654,6 +751,10 @@ createApp({
       cutReason: "",
       cutLimit: 100,
       loading: true,
+      // the line under the active tab (where it is and how wide), and which way the list slides when you change tab
+      ink: { left: "0px", width: "0px" },
+      tabDir: "right",
+      scrolled: false, // the page is scrolled: the tabs and search stay at the top, with a shadow
       refreshing: false,
       progress: null, // while searching: how many sources are read, and the ones still being read
       scoringNow: false, // the AI is scoring the last search's jobs
@@ -863,7 +964,8 @@ createApp({
   },
 
   watch: {
-    tab: "persist", query: "persist", source: "persist", minScore: "persist", sort: "persist", showInactive: "persist",
+    tab: ["persist", "tabChanged"], query: "persist", source: "persist", minScore: "persist", sort: "persist", showInactive: "persist",
+    lang: "updateInk", // the labels change width
     minSalary: "persist",
     cutReason() {
       this.cutLimit = 100;
@@ -920,10 +1022,67 @@ createApp({
 
     async changeLanguage(language) {
       try {
-        this.setLang((await this.api("/api/language", { method: "PUT", body: JSON.stringify({ language }) })).language);
+        const chosen = (await this.api("/api/language", { method: "PUT", body: JSON.stringify({ language }) })).language;
+        // the words cross-fade into the other language, where the browser can (View Transitions)
+        if (document.startViewTransition && !motionOff()) {
+          document.startViewTransition(async () => {
+            this.setLang(chosen);
+            await this.$nextTick();
+          });
+        } else {
+          this.setLang(chosen);
+        }
       } catch (e) {
         this.showToast(this.t("Não foi possível mudar a língua: {error}", { error: e.message }));
       }
+    },
+
+    // ---- motion ----
+    // the line under the active tab slides to it: its place and width, from the button itself
+    updateInk() {
+      this.$nextTick(() => {
+        const active = this.$refs.tabsNav && this.$refs.tabsNav.querySelector("button.active");
+        if (active) this.ink = { left: active.offsetLeft + "px", width: active.offsetWidth + "px" };
+      });
+    },
+
+    // the new tab's list comes in from the side it is on
+    tabChanged(now, before) {
+      const order = this.tabs.map((tb) => tb.key);
+      this.tabDir = order.indexOf(now) >= order.indexOf(before) ? "right" : "left";
+      this.updateInk();
+    },
+
+    // a card glows for a moment when its status changes; how it leaves its tab says what happened
+    flashCard(job, status) {
+      job.leaving = ["descartada", "rejeitada"].includes(status) ? "discard" : status === "nova" ? "back" : "keep";
+      job.flash = false;
+      this.$nextTick(() => {
+        job.flash = true;
+        setTimeout(() => (job.flash = false), 900);
+      });
+    },
+
+    // good news gets a burst of colour from the job's score ring (or the middle of the triage card); an offer, rain
+    cheer(job, status) {
+      const kind = { guardada: "burst", candidatei: "big", entrevista: "big", oferta: "rain" }[status];
+      if (!kind) return;
+      const where = (this.triage.open && document.querySelector(".triage-card"))
+        || document.querySelector(`#job-${CSS.escape(job.uid)} .score`);
+      const box = where ? where.getBoundingClientRect() : { left: innerWidth / 2, top: innerHeight / 2, width: 0, height: 0 };
+      celebrate(box.left + box.width / 2, box.top + box.height / 2, kind);
+    },
+
+    // ☀/☾: the new theme spreads in a circle from where you tapped, where the browser can (View Transitions)
+    switchTheme(theme, e) {
+      if (!document.startViewTransition || motionOff()) return this.setTheme(theme);
+      const x = e && e.clientX ? e.clientX : innerWidth - 40;
+      const y = e && e.clientY ? e.clientY : 40;
+      document.documentElement.style.setProperty("--reveal-x", x + "px");
+      document.documentElement.style.setProperty("--reveal-y", y + "px");
+      document.documentElement.classList.add("theme-reveal");
+      const done = document.startViewTransition(() => this.setTheme(theme));
+      done.finished.finally(() => document.documentElement.classList.remove("theme-reveal"));
     },
 
     // only this browser remembers it: it's how the screen looks, not a search setting
@@ -963,7 +1122,11 @@ createApp({
       try {
         const { runs, scoring } = await this.api("/api/refresh", { method: "POST" });
         const fresh = runs.reduce((n, r) => n + (r.new || 0), 0);
+        const known = new Set(this.jobs.map((j) => j.uid));
         await this.load();
+        // the jobs this search brought glow for a few seconds as they come in
+        for (const j of this.jobs) if (!known.has(j.uid)) j.fresh = true;
+        setTimeout(() => this.jobs.forEach((j) => (j.fresh = false)), 4000);
         this.showToast(fresh ? this.t("{n} vagas novas encontradas", { n: fresh }) : this.t("Sem vagas novas desde a última procura"));
         if (fresh) this.tab = "nova";
         if (scoring) this.waitForScores();
@@ -993,6 +1156,7 @@ createApp({
       const off = APPLIED.includes(status) && status !== "candidatei" ? "candidatei" : "nova";
       const next = job.status === status ? off : status;
       const previous = job.status;
+      this.flashCard(job, next);
       job.status = next;
       try {
         const saved = await this.api(`/api/jobs/${encodeURIComponent(job.uid)}`, {
@@ -1000,6 +1164,7 @@ createApp({
           body: JSON.stringify({ status: next }),
         });
         job.applied_at = saved.applied_at;
+        if (next !== previous) this.cheer(job, next);
       } catch (e) {
         job.status = previous;
         this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
@@ -1026,6 +1191,8 @@ createApp({
       tr.history.push({ job, status });
       tr.index++;
       if (status) this.setStatus(job, status);
+      // the last one: a burst for a finished triage
+      if (tr.index >= tr.queue.length) setTimeout(() => celebrate(innerWidth / 2, innerHeight / 2.4, "big"), 250);
     },
 
     undoTriage() {
@@ -2141,6 +2308,15 @@ createApp({
       this.menuOpen = false;
       if (this.bliss.open && !this.anyModal) this.closeBliss();
     });
+    // motion: a ripple where a button is pressed; the tab line follows the tabs' sizes; a shadow once scrolled
+    document.addEventListener("pointerdown", ripple, { passive: true });
+    addEventListener("resize", () => this.updateInk(), { passive: true });
+    addEventListener("scroll", () => (this.scrolled = scrollY > 140), { passive: true });
+    if (window.ResizeObserver && this.$refs.tabsNav) {
+      const seen = new ResizeObserver(() => this.updateInk());
+      this.$refs.tabsNav.querySelectorAll("button").forEach((b) => seen.observe(b));
+    }
+    this.updateInk();
     // links straight to a screen: /#mercado, /#perfil
     if (location.hash === "#mercado") this.openMarket();
     else if (location.hash === "#perfil") this.openProfile();
@@ -2149,4 +2325,5 @@ createApp({
 })
   .component("chip-list", ChipList)
   .component("bliss-face", BlissFace)
+  .component("count-up", CountUp)
   .mount("#app");

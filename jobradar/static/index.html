@@ -19,13 +19,13 @@
   </defs>
 </svg>
 <div id="app" v-cloak>
-  <header class="top">
+  <header class="top" :class="{ scanning: refreshing }">
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
         <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"></circle>
         <circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" stroke-width="2" opacity=".6"></circle>
-        <path d="M16 16 L27 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path>
-        <circle cx="22" cy="20" r="2.2" fill="currentColor"></circle>
+        <g class="sweep"><path d="M16 16 L27 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path></g>
+        <circle class="blip" cx="22" cy="20" r="2.2" fill="currentColor"></circle>
       </svg>
       <div>
         <h1>JobRadar</h1>
@@ -33,13 +33,14 @@
       </div>
     </div>
     <div class="top-actions">
-      <button class="btn primary" :disabled="refreshing" @click="refresh">
-        <span v-if="refreshing" class="spinner"></span>
+      <button class="btn primary search-btn" :disabled="refreshing" @click="refresh">
+        <span v-if="refreshing" class="radar-spin" aria-hidden="true"></span>
         {{ refreshing ? t('A procurar…') : t('Procurar vagas') }}
       </button>
       <!-- everything else, one tap away: a click anywhere (an item too) or Esc closes it -->
       <div class="menu-wrap">
         <button class="btn" @click.stop="menuOpen = !menuOpen" :aria-expanded="menuOpen" aria-haspopup="true">☰ {{ t('Menu') }}</button>
+        <transition name="menu">
         <div class="menu" v-if="menuOpen">
           <button @click="openMarket">📊 {{ t('Mercado') }}</button>
           <button @click="openProfile()">👤 {{ t('Perfil') }}</button>
@@ -48,9 +49,10 @@
           <a href="/api/export.csv" :title="t('As tuas candidaturas, guardadas, descartadas e notas, numa folha para o Excel')">{{ t('⬇ Exportar CSV') }}</a>
           <hr>
           <button @click="changeLanguage(lang === 'pt' ? 'en' : 'pt')">🌐 {{ lang === 'pt' ? 'English' : 'Português' }}</button>
-          <button @click="setTheme(darkNow ? 'light' : 'dark')">{{ darkNow ? '☀ ' + t('Tema claro') : '☾ ' + t('Tema escuro') }}</button>
+          <button @click="switchTheme(darkNow ? 'light' : 'dark', $event)">{{ darkNow ? '☀ ' + t('Tema claro') : '☾ ' + t('Tema escuro') }}</button>
           <button @click="openSettings">⚙ {{ t('Definições') }}</button>
         </div>
+        </transition>
       </div>
     </div>
   </header>
@@ -66,7 +68,7 @@
   <button class="sources-line" v-if="runs.length || scoringNow" @click="sourcesOpen = true">
     <span v-if="scoringNow"><span class="spinner"></span> {{ t('A IA está a avaliar as vagas novas…') }}</span>
     <span v-else-if="lastRefresh">{{ t('Atualizado {when}', { when: relative(lastRefresh) }) }}</span>
-    <span>· {{ t('{n} fontes', { n: runs.length }) }} · {{ t('{n} relevantes', { n: runTotals.kept }) }}<b v-if="runTotals.new">{{ t(' · {n} novas', { n: runTotals.new }) }}</b></span>
+    <span>· {{ t('{n} fontes', { n: runs.length }) }} · {{ t('{n} relevantes', { n: runTotals.kept }) }}<b v-if="runTotals.new" :key="runTotals.new" class="bump-in">{{ t(' · {n} novas', { n: runTotals.new }) }}</b></span>
     <span class="failing" v-if="failingSources.size">· ⚠ {{ t('{n} com problemas', { n: failingSources.size }) }}</span>
     <span aria-hidden="true">▸</span>
   </button>
@@ -77,10 +79,11 @@
   </button>
   </div>
 
-  <nav class="tabs" :aria-label="t('Estado das vagas')">
+  <nav class="tabs" ref="tabsNav" :class="{ stuck: scrolled }" :aria-label="t('Estado das vagas')">
     <button v-for="tb in tabs" :key="tb.key" :class="{ active: tab === tb.key }" @click="tab = tb.key">
-      {{ tb.label }} <span class="count">{{ counts[tb.key] }}</span>
+      {{ tb.label }} <span class="count"><count-up :value="counts[tb.key]" :duration="600"></count-up></span>
     </button>
+    <span class="tab-ink" aria-hidden="true" :style="ink"></span>
   </nav>
 
   <section class="toolbar">
@@ -88,6 +91,7 @@
     <button class="btn" :class="{ on: activeFilters }" @click="filtersOpen = !filtersOpen" :aria-expanded="filtersOpen">
       {{ t('Filtros') }}<template v-if="activeFilters"> · {{ activeFilters }}</template> <span aria-hidden="true">{{ filtersOpen ? '▴' : '▾' }}</span>
     </button>
+    <transition name="drop">
     <div class="filters" v-show="filtersOpen">
     <select v-model="source" :aria-label="t('Fonte')">
       <option value="">{{ t('Todas as fontes') }}</option>
@@ -109,12 +113,22 @@
     </label>
     <label class="check"><input type="checkbox" v-model="showInactive"> {{ t('Mostrar indisponíveis') }}</label>
     </div>
+    </transition>
   </section>
 
   <main>
     <p v-if="error" class="alert">{{ error }}</p>
 
+    <!-- while the jobs load: grey cards with light running across them -->
+    <div v-if="loading" class="skeletons" aria-hidden="true">
+      <div v-for="n in 4" :key="n" class="skeleton" :style="{ '--i': n }"><i></i><span></span><span></span><span></span></div>
+    </div>
     <div v-if="!loading && jobs.length === 0" class="empty">
+      <svg class="empty-radar" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="54"/><circle cx="60" cy="60" r="36"/><circle cx="60" cy="60" r="18"/>
+        <path class="beam" d="M60 60 L60 6 A54 54 0 0 1 106.8 33 Z"/>
+        <circle class="ping" cx="82" cy="40" r="4"/>
+      </svg>
       <h2>{{ t('Ainda não há vagas') }}</h2>
       <p>{{ t('Carrega em') }} <b>{{ t('Procurar vagas') }}</b> {{ t('para ler todas as fontes configuradas.') }}</p>
     </div>
@@ -146,19 +160,21 @@
       <button class="btn primary" @click="openTriage">⚡ {{ t('Triagem rápida') }}</button>
     </div>
     <div v-if="tab === 'candidatei' && stats[0].value" class="stats">
-      <div v-for="st in stats" :key="st.label" class="stat"><b>{{ st.value }}</b><span>{{ st.label }}</span></div>
+      <div v-for="(st, i) in stats" :key="st.label" class="stat" :style="{ '--i': i }"><b><count-up v-if="typeof st.value === 'number'" :value="st.value"></count-up><template v-else>{{ st.value }}</template></b><span>{{ st.label }}</span></div>
     </div>
     <div v-if="tab !== 'cortadas' && !loading && jobs.length && filtered.length === 0" class="empty">
       <h2>{{ t('Nenhuma vaga com estes filtros') }}</h2>
       <p>{{ t('Experimenta baixar o encaixe mínimo ou mudar de separador.') }}</p>
     </div>
 
+    <transition :name="'swap-' + tabDir" mode="out-in">
     <transition-group tag="div" name="card" class="cards" :key="tab" appear>
     <article v-for="(j, index) in filtered" :key="j.uid" :id="'job-' + j.uid" class="card" :style="{ '--i': Math.min(index, 12) }"
-             :class="{ inactive: !j.active, done: inApplications(j), rejected: j.status === 'rejeitada' }">
+             :class="{ inactive: !j.active, done: inApplications(j), rejected: j.status === 'rejeitada', flash: j.flash, fresh: j.fresh }"
+             :data-leave="j.leaving">
       <div class="score" :class="scoreClass(j.score)" :title="scoreTitle(j)" :style="{ '--offset': 100 - j.score }">
         <svg viewBox="0 0 50 50" aria-hidden="true"><circle class="track" cx="25" cy="25" r="22"/><circle class="arc" cx="25" cy="25" r="22" pathLength="100"/></svg>
-        <span>{{ j.score }}</span>
+        <span><count-up :value="j.score"></count-up></span>
       </div>
 
       <div class="body">
@@ -250,12 +266,14 @@
       </div>
     </article>
     </transition-group>
+    </transition>
   </main>
 
   <footer class="credit muted small">
     © 2026 Flávio Silva · <a href="https://github.com/FuzzyLaDuzzy/jobradar" target="_blank" rel="noopener">JobRadar</a> · {{ t('Licença MIT') }}
   </footer>
 
+  <transition name="modal">
   <div class="modal" v-if="settingsOpen" @click.self="settingsOpen = false">
     <div class="sheet" role="dialog" :aria-label="t('Definições')">
       <header>
@@ -289,7 +307,9 @@
       </footer>
     </div>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="follow.open" @click.self="follow.open = false">
     <div class="sheet form follow" role="dialog" :aria-label="t('Seguir {company}', { company: follow.company })">
       <header>
@@ -312,7 +332,9 @@
       </template>
     </div>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="sourcesOpen" @click.self="sourcesOpen = false">
     <div class="sheet form" role="dialog" :aria-label="t('Fontes')">
       <header>
@@ -326,7 +348,7 @@
         <p class="muted small">{{ t('Se for normal (a fonte não tem vagas na tua zona), podes tirá-la das fontes no ⚙.') }}</p>
       </div>
       <ul class="source-list">
-        <li v-for="r in sourceGroups.top" :key="r.source" :class="[r.status, { broken: brokenSources.has(r.source) }]">
+        <li v-for="(r, i) in sourceGroups.top" :key="r.source" :class="[r.status, { broken: brokenSources.has(r.source) }]" :style="{ '--i': Math.min(i, 20) }">
           <span class="dot"></span>
           <strong>{{ sourceName(r.source) }}</strong>
           <span v-if="r.status === 'ok'">{{ t('{kept} relevantes de {fetched}', { kept: r.kept, fetched: r.fetched }) }}<b v-if="r.new">{{ t(' · {n} novas', { n: r.new }) }}</b></span>
@@ -345,7 +367,9 @@
       </details>
     </div>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="pagesOpen" @click.self="pagesOpen = false">
     <div class="sheet form" role="dialog" :aria-label="t('Páginas vigiadas')">
       <header>
@@ -374,7 +398,9 @@
       </form>
     </div>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="marketOpen" @click.self="marketOpen = false">
     <div class="sheet form market" role="dialog" :aria-label="t('O que as vagas pedem')">
       <header>
@@ -385,7 +411,7 @@
       <label class="check"><input type="checkbox" v-model="marketMissingOnly"> {{ t('Só as que me faltam') }}</label>
       <p class="muted" v-if="!market.skills.length">{{ t('Ainda não há vagas para contar. Carrega em Procurar vagas.') }}</p>
       <ul class="bars">
-        <li v-for="s in market.skills.filter((s) => !marketMissingOnly || s.have === false)" :key="s.name">
+        <li v-for="(s, i) in market.skills.filter((s) => !marketMissingOnly || s.have === false)" :key="s.name" :style="{ '--i': Math.min(i, 24) }">
           <span class="bar-name">{{ s.name }}</span>
           <span class="bar"><span :style="{ width: (100 * s.jobs / market.skills[0].jobs) + '%' }" :class="{ have: s.have }"></span></span>
           <span class="bar-count">{{ t('{n} vagas', { n: s.jobs }) }}</span>
@@ -395,8 +421,10 @@
       <p class="muted small">{{ t('Quando aprenderes uma, acrescenta-a no 👤 Perfil: passa a dar pontos nas vagas que a pedem.') }}</p>
     </div>
   </div>
+  </transition>
 
   <!-- ⚡ triage: the new jobs one at a time, best first; keys or a swipe decide -->
+  <transition name="modal">
   <div class="modal" v-if="triage.open" @click.self="closeTriage()">
     <div class="sheet triage" role="dialog" :aria-label="t('Triagem')" tabindex="-1" ref="triage" @keydown="triageKey">
       <header>
@@ -407,15 +435,20 @@
       <div class="progress-bar"><div :style="{ width: (100 * triage.index / triage.queue.length) + '%' }"></div></div>
       <!-- the next job shows at once, under the one flying out: a key always decides on the job in view -->
       <div class="triage-stage">
+      <div class="triage-stack" v-if="triage.queue.length - triage.index > 1" aria-hidden="true">
+        <i></i><i v-if="triage.queue.length - triage.index > 2"></i>
+      </div>
       <transition :name="'fly-' + triage.dir">
         <article v-if="triageJob" :key="triageJob.uid" class="triage-card"
                  :class="{ dragging: triage.startX !== null, 'to-right': triage.dx > 40, 'to-left': triage.dx < -40 }"
                  :style="{ '--dx': triage.dx + 'px', '--rot': triage.dx / 25 + 'deg' }"
                  @pointerdown="swipeStart" @pointermove="swipeMove" @pointerup="swipeEnd" @pointercancel="swipeEnd">
+          <span class="stamp keep" aria-hidden="true" :style="{ opacity: Math.min(1, Math.max(0, triage.dx / 90)) }">{{ t('★ Guardar') }}</span>
+          <span class="stamp drop" aria-hidden="true" :style="{ opacity: Math.min(1, Math.max(0, -triage.dx / 90)) }">{{ t('✕ Descartar') }}</span>
           <div class="title-row">
             <div class="score" :class="scoreClass(triageJob.score)" :title="scoreTitle(triageJob)" :style="{ '--offset': 100 - triageJob.score }">
               <svg viewBox="0 0 50 50" aria-hidden="true"><circle class="track" cx="25" cy="25" r="22"/><circle class="arc" cx="25" cy="25" r="22" pathLength="100"/></svg>
-              <span>{{ triageJob.score }}</span>
+              <span><count-up :value="triageJob.score"></count-up></span>
             </div>
             <div>
               <a :href="triageJob.url" target="_blank" rel="noopener" class="title">{{ triageJob.title }}</a>
@@ -454,7 +487,9 @@
       </p>
     </div>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="profileOpen" @click.self="closeProfile">
     <form class="sheet form profile" role="dialog" :aria-label="t('O teu perfil')" @submit.prevent="saveProfile">
       <header>
@@ -517,7 +552,9 @@
       </footer>
     </form>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="addOpen" @click.self="addOpen = false">
     <form class="sheet form" role="dialog" :aria-label="t('Adicionar vaga')" @submit.prevent="addJob">
       <header>
@@ -545,7 +582,9 @@
       </footer>
     </form>
   </div>
+  </transition>
 
+  <transition name="modal">
   <div class="modal" v-if="keysOpen" @click.self="closeKeys">
     <form class="sheet form" role="dialog" :aria-label="firstRun ? t('Boas-vindas ao JobRadar') : t('Chaves de API')"
           @submit.prevent="saveKeys">
@@ -588,12 +627,16 @@
       </footer>
     </form>
   </div>
+  </transition>
 
   <!-- Bliss, the assistant: the button in the corner opens the chat beside the list (the whole screen on a phone) -->
+  <transition name="fab">
   <button class="bliss-fab" v-if="!bliss.open && !anyModal" @click="openBliss()"
           :aria-label="t('Falar com o Bliss')" :title="t('Falar com o Bliss')">
     <bliss-face></bliss-face>
   </button>
+  </transition>
+  <transition name="bliss-panel">
   <aside class="bliss" v-if="bliss.open" :aria-label="t('Bliss, o assistente do JobRadar')">
     <header>
       <bliss-face class="bliss-face"></bliss-face>
@@ -682,8 +725,11 @@
       <button class="btn primary" :disabled="bliss.busy || !bliss.draft.trim()">{{ t('Enviar') }}</button>
     </form>
   </aside>
+  </transition>
 
-  <div class="toast" v-if="toast">{{ toast }}</div>
+  <transition name="toast" mode="out-in">
+    <div class="toast" v-if="toast" :key="toast" role="status">{{ toast }}<i class="toast-life" aria-hidden="true"></i></div>
+  </transition>
 </div>
 <script src="/static/vue.global.prod.js"></script>
 <script src="/static/app.js"></script>

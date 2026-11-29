@@ -369,9 +369,8 @@ details textarea.ai-text { min-height: 260px; }
 .toast {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 20; animation: toast-in .25s ease-out;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 20; overflow: hidden;  /* in and out: .toast-* (motion) */
 }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 
 /* the search's progress */
 .progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 18px 0 2px; font-size: 13.5px; }
@@ -387,11 +386,8 @@ details textarea.ai-text { min-height: 260px; }
 .card-leave-to { opacity: 0; transform: translateX(28px); }
 .card-move { transition: transform .3s ease; }
 
-/* windows fade in; Description and Notes open smoothly where the browser can animate them */
-.modal { animation: fade-in .18s ease-out; }
-.modal > .sheet { animation: pop-in .22s cubic-bezier(.2, .8, .3, 1); }
-@keyframes fade-in { from { opacity: 0; } }
-@keyframes pop-in { from { opacity: 0; transform: translateY(8px) scale(.97); } }
+/* windows open and close with .modal-* (motion); Description and Notes open smoothly where the browser can
+   animate them */
 @supports (interpolate-size: allow-keywords) {
   :root { interpolate-size: allow-keywords; }
   details::details-content { height: 0; overflow: clip; transition: height .25s ease, content-visibility .25s allow-discrete; }
@@ -443,6 +439,258 @@ details textarea.ai-text { min-height: 260px; }
 .fly-left-enter-from, .fly-right-enter-from, .fly-up-enter-from, .fly-back-enter-from { transform: scale(.97); opacity: 0; }
 @media (hover: none) { .triage kbd { display: none; } }
 
+/* ============================================================================================================
+   Motion. One language for the whole app: things come in rising and easing out, leave quicker than they came,
+   and a little spring where something answers you (a tab, a count, a window). Only transform and opacity move,
+   so it stays smooth on a phone. "Reduce motion" in the system turns all of it off (the rule after this one).
+   ============================================================================================================ */
+:root {
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in: cubic-bezier(.4, 0, 1, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+@keyframes rise-in { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } }
+@keyframes pop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } }
+@keyframes bump { 40% { transform: scale(1.35); color: var(--accent); } }
+@keyframes sweep { to { transform: rotate(360deg); } }
+
+/* the page comes in: header, sources line, tabs and search, one after another */
+.top, .sources-row, .tabs, .toolbar { animation: rise-in .5s var(--ease-out) backwards; }
+/* the header (and its ☰ menu) above the tabs, which stay at the top once scrolled */
+.top { position: relative; z-index: 6; }
+.sources-row { animation-delay: .06s; }
+.tabs { animation-delay: .12s; }
+.toolbar { animation-delay: .18s; }
+
+/* the radar in the logo turns slowly; while searching it scans fast and its dot blinks */
+.logo .sweep { transform-origin: 16px 16px; animation: sweep 5s linear infinite; }
+.logo .blip { transform-origin: 22px 20px; }
+.top.scanning .logo .sweep { animation-duration: .8s; }
+.top.scanning .logo .blip { animation: pop .8s ease-in-out infinite alternate; }
+
+/* buttons: pressed in, a ripple from the finger, and a light that runs across the main ones */
+.btn { position: relative; overflow: hidden; transition: background .2s, border-color .2s, color .2s, transform .12s var(--ease-out), box-shadow .2s; }
+.btn:active:not(:disabled) { transform: scale(.96); }
+.bliss-job, .tabs button, .menu button { position: relative; overflow: hidden; }
+.ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .2; transform: scale(0); pointer-events: none; animation: ripple .6s var(--ease-out) forwards; }
+@keyframes ripple { to { transform: scale(1); opacity: 0; } }
+.btn.primary::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-130%);
+  background: linear-gradient(105deg, transparent 38%, rgba(255, 255, 255, .38) 50%, transparent 62%);
+}
+.btn.primary:hover:not(:disabled)::after { transform: translateX(130%); transition: transform .8s var(--ease-out); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 6px 18px -8px var(--accent); }
+/* searching: a small radar instead of the spinner */
+.radar-spin {
+  display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 62%, currentColor); box-shadow: inset 0 0 0 1.5px currentColor;
+  animation: sweep .9s linear infinite;
+}
+
+/* the search's progress bar: a light runs along it while the sources are read */
+.progress { animation: rise-in .3s var(--ease-out); }
+.progress .progress-bar div {
+  background-image: linear-gradient(90deg, transparent, rgba(255, 255, 255, .45), transparent);
+  background-size: 160px 100%; background-repeat: no-repeat; animation: run 1.1s linear infinite;
+}
+@keyframes run { from { background-position: -160px 0; } to { background-position: calc(100% + 160px) 0; } }
+.bump-in { display: inline-block; animation: bump .55s var(--ease-spring); }
+
+/* tabs: a line slides to the active one with a little spring; the counts roll and bump; once scrolled, the
+   tabs stay at the top with a shadow */
+.tabs { position: sticky; top: 0; z-index: 4; background: var(--bg); transition: box-shadow .25s; }
+.tabs.stuck { box-shadow: 0 10px 18px -14px rgba(0, 0, 0, .55); }
+.tabs button { transition: color .2s; }
+.tabs button.active { border-bottom-color: transparent; }
+.tabs button:hover { color: var(--text); }
+.tab-ink {
+  position: absolute; bottom: 0; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none;
+  transition: left .4s var(--ease-spring), width .4s var(--ease-spring);
+}
+.count-up { display: inline-block; font-variant-numeric: tabular-nums; }
+.count-up.bump { animation: bump .45s var(--ease-spring); }
+
+/* the list slides in from the side of the tab you went to, and the old one slides out the other way */
+.swap-right-enter-active, .swap-left-enter-active { transition: opacity .3s var(--ease-out), transform .3s var(--ease-out); }
+.swap-right-leave-active, .swap-left-leave-active { transition: opacity .14s var(--ease-in), transform .14s var(--ease-in); }
+.swap-right-enter-from, .swap-left-leave-to { opacity: 0; transform: translateX(32px); }
+.swap-right-leave-to, .swap-left-enter-from { opacity: 0; transform: translateX(-32px); }
+
+/* cards: rise in one after another; lift under the mouse; leave the way you sent them (saved: up and to the
+   right, discarded: off to the left, back to New: shrinking); glow for a moment when their status changes,
+   and twice when a search just brought them */
+.card-enter-from { opacity: 0; transform: translateY(18px) scale(.98); }
+.card-enter-active { transition: opacity .45s var(--ease-out), transform .45s var(--ease-out); transition-delay: calc(var(--i, 0) * 45ms); }
+.card-leave-active { transition: opacity .32s var(--ease-in), transform .32s var(--ease-in); }
+.card-leave-to[data-leave="keep"] { opacity: 0; transform: translate(48px, -16px) scale(.95); }
+.card-leave-to[data-leave="discard"] { opacity: 0; transform: translateX(-80px) rotate(-2deg); }
+.card-leave-to[data-leave="back"] { opacity: 0; transform: scale(.9); }
+.card-move { transition: transform .4s var(--ease-spring); }
+.card { transition: transform .25s var(--ease-out), box-shadow .25s, border-color .25s; }
+.company-logo { transition: transform .35s var(--ease-spring); }
+@media (hover: hover) {
+  .card:hover { transform: translateY(-3px); box-shadow: 0 16px 32px -20px rgba(0, 0, 0, .65); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+  .card:hover .company-logo { transform: rotate(-5deg) scale(1.1); }
+  .card:hover .score.high .arc { filter: drop-shadow(0 0 4px var(--high)); }
+}
+.card.flash { animation: flash .9s var(--ease-out); }
+@keyframes flash { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } to { box-shadow: 0 0 0 16px transparent; } }
+.card.fresh { animation: fresh-glow 1.6s ease-in-out 2; }
+@keyframes fresh-glow { 50% { box-shadow: 0 0 0 2px var(--accent), 0 0 30px color-mix(in srgb, var(--accent) 35%, transparent); } }
+/* the "New" badge: a shine runs across it twice; the applied date pops in; the follow-up nudge wiggles now and then */
+.badge.new {
+  background: linear-gradient(100deg, var(--accent) 40%, color-mix(in srgb, var(--accent) 50%, #fff) 50%, var(--accent) 60%);
+  background-size: 260% 100%; animation: shimmer 2.4s ease-in-out .6s 2;
+}
+@keyframes shimmer { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+.badge.applied { animation: pop .45s var(--ease-spring); }
+.badge.warn.nudge { animation: wiggle 5s ease-in-out 1.5s infinite; }
+@keyframes wiggle { 0%, 88%, 100% { transform: rotate(0); } 91% { transform: rotate(-3deg); } 94% { transform: rotate(3deg); } 97% { transform: rotate(-1.5deg); } }
+.alert { animation: shake .45s var(--ease-out); }
+@keyframes shake { 20% { transform: translateX(-5px); } 40% { transform: translateX(5px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+.triage-cta { animation: fade-up .5s var(--ease-out) .25s backwards; }
+
+/* Notes and Description: an arrow that turns as they open */
+summary { list-style: none; display: flex; align-items: center; gap: 7px; }
+summary::-webkit-details-marker { display: none; }
+summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); transition: transform .3s var(--ease-spring);
+}
+details[open] > summary::before { transform: rotate(45deg); }
+
+/* ☰ Menu: drops from its button with a spring, the items slide in one after another */
+.menu { transform-origin: top right; }
+.menu-enter-active { transition: opacity .18s var(--ease-out), transform .3s var(--ease-spring); }
+.menu-leave-active { transition: opacity .12s var(--ease-in), transform .12s var(--ease-in); }
+.menu-enter-from, .menu-leave-to { opacity: 0; transform: translateY(-8px) scale(.92); }
+.menu > * { animation: menu-item .35s var(--ease-out) backwards; }
+@keyframes menu-item { from { opacity: 0; transform: translateX(10px); } }
+.menu > :nth-child(2) { animation-delay: .03s; } .menu > :nth-child(3) { animation-delay: .06s; }
+.menu > :nth-child(4) { animation-delay: .09s; } .menu > :nth-child(5) { animation-delay: .12s; }
+.menu > :nth-child(6) { animation-delay: .15s; } .menu > :nth-child(7) { animation-delay: .18s; }
+.menu > :nth-child(8) { animation-delay: .21s; } .menu > :nth-child(9) { animation-delay: .24s; }
+
+/* the filters drop down under the search */
+.drop-enter-active { transition: opacity .2s var(--ease-out), transform .3s var(--ease-spring); }
+.drop-leave-active { transition: opacity .12s var(--ease-in), transform .12s var(--ease-in); }
+.drop-enter-from, .drop-leave-to { opacity: 0; transform: translateY(-10px); }
+
+/* windows: the room behind dims and blurs, the window rises with a spring and its parts come in one after
+   another; closing, it sinks away. (visibility .4s: Vue waits for the sheet, which moves longer than the backdrop) */
+.modal { backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.modal-enter-active { transition: opacity .25s var(--ease-out), visibility .42s; }
+.modal-leave-active { transition: opacity .2s var(--ease-in), visibility .2s; }
+.modal-enter-from, .modal-leave-to { opacity: 0; }
+.modal-enter-active > .sheet { transition: transform .42s var(--ease-spring), opacity .25s var(--ease-out); }
+.modal-leave-active > .sheet { transition: transform .2s var(--ease-in), opacity .2s var(--ease-in); }
+.modal-enter-from > .sheet { opacity: 0; transform: translateY(28px) scale(.95); }
+.modal-leave-to > .sheet { opacity: 0; transform: translateY(12px) scale(.97); }
+.modal > .sheet > * { animation: fade-up .4s var(--ease-out) backwards; }
+.modal > .sheet > :nth-child(2) { animation-delay: .05s; } .modal > .sheet > :nth-child(3) { animation-delay: .09s; }
+.modal > .sheet > :nth-child(4) { animation-delay: .13s; } .modal > .sheet > :nth-child(5) { animation-delay: .17s; }
+.modal > .sheet > :nth-child(n+6) { animation-delay: .2s; }
+
+/* the toast rises with a spring, a line shows how long it stays, and it sinks out */
+.toast-enter-active { transition: opacity .3s var(--ease-out), transform .45s var(--ease-spring); }
+.toast-leave-active { transition: opacity .2s var(--ease-in), transform .2s var(--ease-in); }
+.toast-enter-from { opacity: 0; transform: translate(-50%, 26px) scale(.9); }
+.toast-leave-to { opacity: 0; transform: translate(-50%, 12px); }
+.toast-life {
+  position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--accent);
+  transform-origin: left; animation: life 3.5s linear forwards;
+}
+@keyframes life { to { transform: scaleX(0); } }
+
+/* while the jobs load: grey cards with light running across them */
+.skeletons { display: grid; gap: 12px; }
+.skeleton {
+  display: grid; grid-template-columns: 52px 1fr; gap: 10px 16px; align-items: center; padding: 18px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
+  animation: fade-up .45s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 70ms);
+}
+.skeleton i { grid-row: span 3; width: 52px; height: 52px; border-radius: 50%; }
+.skeleton span { display: block; height: 11px; border-radius: 6px; }
+.skeleton span:nth-of-type(1) { width: 55%; height: 15px; }
+.skeleton span:nth-of-type(2) { width: 32%; }
+.skeleton span:nth-of-type(3) { width: 78%; }
+.skeleton i, .skeleton span {
+  background: linear-gradient(90deg, var(--surface-2) 25%, color-mix(in srgb, var(--surface-2) 70%, var(--text)) 50%, var(--surface-2) 75%);
+  background-size: 300% 100%; animation: sheen 1.4s ease-in-out infinite;
+}
+@keyframes sheen { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+/* no jobs yet: a radar that scans and finds something */
+.empty-radar { display: block; width: 120px; height: 120px; margin: 0 auto 16px; color: var(--accent); animation: pop .6s var(--ease-spring); }
+.empty-radar circle { fill: none; stroke: currentColor; stroke-opacity: .25; stroke-width: 1.5; }
+.empty-radar .beam { fill: currentColor; fill-opacity: .18; transform-origin: 60px 60px; animation: sweep 3s linear infinite; }
+.empty-radar .ping { fill: currentColor; stroke: none; fill-opacity: 1; transform-origin: 82px 40px; animation: ping 3s ease-out infinite; }
+@keyframes ping { 0%, 20% { opacity: 0; transform: scale(.4); } 30% { opacity: 1; transform: scale(1.3); } 60% { opacity: .7; transform: scale(1); } 100% { opacity: 0; } }
+
+/* the Applications tab's numbers pop in one after another (and count up) */
+.stat { animation: pop-up .5s var(--ease-spring) backwards; animation-delay: calc(var(--i, 0) * 70ms); }
+@keyframes pop-up { from { opacity: 0; transform: translateY(12px) scale(.94); } }
+
+/* Market: the rows come in and the bars grow, one after another; Sources: the rows come in, a broken source's dot pulses */
+.bars li { animation: fade-up .4s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 28ms); }
+.bar span { transform-origin: left; animation: grow .9s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 28ms + .12s); }
+@keyframes grow { from { transform: scaleX(0); } }
+.source-list li { animation: fade-up .35s var(--ease-out) backwards; animation-delay: calc(var(--i, 0) * 24ms); }
+.source-list .error .dot, .source-list .skipped .dot, .source-list .broken .dot { animation: pulse-dot 1.8s ease-in-out infinite; }
+@keyframes pulse-dot { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 30%, transparent); } }
+
+/* triage: the next jobs wait stacked behind; dragging shows a stamp of what letting go will do */
+.triage-stack { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.triage-stack i { position: absolute; inset: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.triage-stack i:nth-child(1) { transform: translateY(9px) scale(.96); opacity: .75; }
+.triage-stack i:nth-child(2) { transform: translateY(18px) scale(.92); opacity: .4; }
+.triage-card { position: relative; z-index: 1; }
+.triage-card .stamp {
+  position: absolute; top: 18px; z-index: 2; padding: 4px 12px; border: 3px solid currentColor; border-radius: 8px;
+  font-weight: 800; font-size: 15px; letter-spacing: .06em; text-transform: uppercase; pointer-events: none; background: var(--bg);
+}
+/* on the side that stays in view: dragged right, the left edge shows Save; dragged left, the right edge Discard */
+.stamp.keep { left: 18px; color: var(--accent); transform: rotate(-12deg); }
+.stamp.drop { right: 18px; color: var(--warn); transform: rotate(12deg); }
+
+/* Bliss: the button breathes and its radar turns; it pops in and out; the panel slides in and out; a done
+   action settles with a little bounce; ⚡ and 🔊 glow when switched on */
+.bliss-fab { animation: breathe 3.4s ease-in-out infinite; }
+@keyframes breathe { 50% { box-shadow: 0 6px 18px rgba(0, 0, 0, .25), 0 0 0 9px color-mix(in srgb, var(--accent) 16%, transparent); } }
+.bliss-fab .bliss-sweep, .bliss header .bliss-sweep { transform-origin: 60px 60px; animation: sweep 6s linear infinite; }
+.fab-enter-active { transition: transform .45s var(--ease-spring), opacity .2s; }
+.fab-leave-active { transition: transform .15s var(--ease-in), opacity .15s; }
+.fab-enter-from, .fab-leave-to { transform: scale(.3) rotate(-30deg); opacity: 0; }
+.bliss-panel-enter-active { transition: transform .4s var(--ease-out), opacity .3s; }
+.bliss-panel-leave-active { transition: transform .22s var(--ease-in), opacity .22s; }
+.bliss-panel-enter-from, .bliss-panel-leave-to { transform: translateX(100%); opacity: .3; }
+.bliss-action.done { animation: settle .5s var(--ease-spring); }
+@keyframes settle { 0% { transform: scale(.96); } 55% { transform: scale(1.02); } }
+.bliss-toggle[aria-pressed="true"] { animation: glow-on .6s var(--ease-out); }
+@keyframes glow-on { from { box-shadow: 0 0 0 0 var(--accent); } to { box-shadow: 0 0 0 10px transparent; } }
+
+/* celebrations (app.js, celebrate()): a burst from where it happened, or confetti falling over the whole screen */
+.confetti { position: fixed; inset: 0; z-index: 60; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; width: 8px; height: 8px; border-radius: 2px; transform: translate(-50%, -50%); }
+.confetti i.round { border-radius: 50%; }
+.confetti.burst i, .confetti.big i { animation: burst .95s var(--ease-out) var(--delay) both; }
+.confetti.big i { width: 10px; height: 10px; }
+@keyframes burst {
+  from { opacity: 1; transform: translate(-50%, -50%) scale(.3); }
+  to { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) rotate(var(--spin)) scale(1); }
+}
+.confetti.rain i { top: -16px; width: 9px; height: 14px; animation: rain var(--dur) linear var(--delay) both; }
+@keyframes rain { 85% { opacity: 1; } to { opacity: 0; transform: translate(var(--drift), 105vh) rotate(var(--spin)); } }
+
+/* ☀/☾: the new theme spreads in a circle from where you tapped (View Transitions, app.js switchTheme) */
+:root.theme-reveal::view-transition-old(root), :root.theme-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+:root.theme-reveal::view-transition-new(root) { animation: reveal .65s var(--ease-out); }
+@keyframes reveal {
+  from { clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0)); }
+  to { clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0)); }
+}
+
 /* fewer animations for those who asked for less movement in their system */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition: none !important; }
@@ -472,9 +720,7 @@ details textarea.ai-text { min-height: 260px; }
 .bliss {
   position: fixed; top: 0; right: 0; bottom: 0; width: 380px; max-width: 100%; display: flex; flex-direction: column;
   background: var(--surface); border-left: 1px solid var(--border); box-shadow: -6px 0 24px rgba(0, 0, 0, .12); z-index: 9;
-  animation: bliss-in .3s ease-out;
-}
-@keyframes bliss-in { from { transform: translateX(100%); } }
+}  /* in and out: .bliss-panel-* (motion) */
 .bliss-msg-enter-from { opacity: 0; transform: translateY(8px); }
 .bliss-msg-enter-active { transition: opacity .25s ease, transform .25s ease; transition-delay: calc(var(--i, 0) * 60ms); }
 /* 🔊: the mouth moves and the button shows sound bars while an answer is read aloud */
