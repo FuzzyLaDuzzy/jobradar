@@ -55,9 +55,9 @@ def parse_page(base: str, name: str, page: str) -> list[Job]:
             source=f"successfactors:{name}",
             external_id=(_ID_RE.search(path) or title).group(1),
             company=name,
-            title=title.group(2).strip(),
-            location=location.group(1) if location else "",
-            url=base + path,
+            title=html.unescape(title.group(2)).strip(),  # "AI &amp; Data"
+            location=html.unescape(location.group(1)) if location else "",
+            url=base + html.unescape(path),
             posted_at=_date(posted.group(1) if posted else None),
         ))
     return jobs

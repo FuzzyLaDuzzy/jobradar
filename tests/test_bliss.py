@@ -74,6 +74,19 @@ def test_snapshot_has_the_jobs_and_counts_but_nothing_private(tmp_path, cfg):
     assert cfg["profile"]["name"] not in text
 
 
+def test_snapshot_tells_a_source_with_no_jobs_from_a_broken_one(tmp_path, cfg):
+    # a company with no openings in the zone (Cegid, Visor.ai) isn't a problem to point out
+    db = Database(tmp_path / "t.db")
+    for _ in range(3):
+        db.add_run(source="smartrecruiters:cegid", started_at=NOW, finished_at=NOW, fetched=0, kept=0, new=0,
+                   status="ok", message="")
+        db.add_run(source="workday:Aptiv", started_at=NOW, finished_at=NOW, fetched=0, kept=0, new=0,
+                   status="error", message="BrowserCheck")
+    text = bliss.snapshot(db, cfg, "as fontes estão bem?")
+    assert "com problemas: workday:Aptiv (error)" in text
+    assert "nunca trouxe vagas: smartrecruiters:cegid" in text and "com problemas: smartrecruiters:cegid" not in text
+
+
 def test_snapshot_of_an_empty_database(tmp_path, cfg):
     text = bliss.snapshot(Database(tmp_path / "t.db"), cfg, "olá")
     assert "Vagas ativas: 0" in text

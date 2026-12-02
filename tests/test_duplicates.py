@@ -53,6 +53,22 @@ def test_same_title_twice_in_one_source_is_two_jobs(tmp_path):
     assert db.copies("smartrecruiters:BoschGroup:1") == []  # applying to one doesn't touch the other
 
 
+def test_a_new_posting_like_one_you_applied_to_says_so(tmp_path):
+    # Accenture, 01/12/2026: two "Java Developer - Braga" (two openings), rejected on one, the other still new
+    db = Database(tmp_path / "t.db")
+    for j, score in [job("workday:Accenture", "R1", "Java Developer - Braga", company="Accenture"),
+                     job("workday:Accenture", "R2", "Java Developer - Braga", company="Accenture"),
+                     job("workday:Accenture", "R3", "Python Developer - Braga", company="Accenture")]:
+        db.upsert(j, score, [], {}, NOW)
+    db.update("workday:Accenture:R1", status="rejeitada")
+    by = {j["uid"]: j for j in db.all_jobs()}
+    assert len(by) == 3  # still two jobs
+    applied_at = by["workday:Accenture:R1"]["applied_at"]
+    assert applied_at and by["workday:Accenture:R2"]["applied_twin"] == {"status": "rejeitada", "applied_at": applied_at}
+    assert by["workday:Accenture:R1"]["applied_twin"] is None  # the one you applied to
+    assert by["workday:Accenture:R3"]["applied_twin"] is None  # another title
+
+
 def test_status_and_notes_reach_every_copy(tmp_path):
     config_path = tmp_path / "config.yaml"
     shutil.copy(ROOT / "config.example.yaml", config_path)

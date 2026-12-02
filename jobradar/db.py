@@ -71,6 +71,11 @@ def merge_duplicates(jobs: list[dict]) -> list[dict]:
             continue  # a copy on another site: a link on the card
         others = groups.get(key, []) if card is job else []
         job["also_on"] = [{"source": j["source"], "url": j["url"]} for j in others if j["source"] != job["source"]]
+        # the same company posting the same job twice: the new one says you already applied to its twin
+        twin = max((j for j in groups.get(key, []) if j is not job and j["status"] in APPLIED),
+                   key=lambda j: j.get("applied_at") or "", default=None)
+        job["applied_twin"] = ({"status": twin["status"], "applied_at": twin.get("applied_at") or ""}
+                               if twin and job["status"] not in APPLIED else None)
         merged.append(job)
     return merged
 

@@ -300,6 +300,17 @@ def test_successfactors_search_page_and_detail(make_client):
     assert seen == ["/search/", "/job/Braga-Salesforce-Programmer/1369929355/"]
 
 
+def test_successfactors_search_page_unescapes_titles_and_links():
+    # real title on jobs.deloitte.pt (01/12/2026): the page writes the & of "AI & Data" as &amp;
+    path = "/job/Braga-Consultant-Senior-Consultant-Artificial-Intelligence-&amp;-Data/1369922555/"
+    page = sf_row(path, "Consultant / Senior Consultant - Artificial Intelligence &amp; Data", "Braga, PT",
+                  "20/11/2026")
+    [job] = successfactors.parse_page("https://jobs.deloitte.pt", "Deloitte", page)
+    assert job.title == "Consultant / Senior Consultant - Artificial Intelligence & Data"
+    assert job.url == ("https://jobs.deloitte.pt/job/Braga-Consultant-Senior-Consultant-Artificial-Intelligence-&-Data"
+                       "/1369922555/")
+
+
 def test_successfactors_sitemap_mode(make_client):
     # EY and Fujitsu load their search with JavaScript from /services/ (disallowed in robots.txt),
     # but publish every job in sitemap.xml, with the city at the start of the URL

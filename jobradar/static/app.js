@@ -85,6 +85,8 @@ const EN = {
   "ainda a ler {names}": "still reading {names}",
   "{n} fontes": "{n} sources",
   "{n} com problemas": "{n} failing",
+  "Igual à tua candidatura de {date}: {status}": "Same as your application of {date}: {status}",
+  "Igual a uma candidatura tua: {status}": "Same as one of your applications: {status}",
   "A IA está a avaliar as vagas novas…": "The AI is scoring the new jobs…",
   // tabs and toolbar
   "Estado das vagas": "Job status",
@@ -996,8 +998,13 @@ createApp({
       const sum = (key) => this.runs.reduce((n, r) => n + (r[key] || 0), 0);
       return { kept: sum("kept"), fetched: sum("fetched"), new: sum("new"), errors: this.runs.filter((r) => r.status === "error").length };
     },
+    // "never" (no job in any search) is usually a company with no openings in the zone: it gets a note in the
+    // sources' window, without the ⚠
+    brokenHealth() {
+      return this.health.filter((h) => h.kind !== "never");
+    },
     brokenSources() {
-      return new Set(this.health.map((h) => h.source));
+      return new Set(this.brokenHealth.map((h) => h.source));
     },
     // the "⚠ n failing" on the sources line: an error in the last search, or broken for a few searches
     failingSources() {
@@ -1408,6 +1415,14 @@ createApp({
       } catch {
         this.showToast(this.t("Não foi possível copiar: seleciona o texto e usa Ctrl+C"));
       }
+    },
+
+    // a job the company posted twice, and you applied to the other one: "Like your application of 16/10: ⛔ Rejected"
+    twinText(twin) {
+      const status = this.statuses.find((s) => s.key === twin.status)?.label || twin.status;
+      return twin.applied_at
+        ? this.t("Igual à tua candidatura de {date}: {status}", { date: this.shortDate(twin.applied_at), status })
+        : this.t("Igual a uma candidatura tua: {status}", { status });
     },
 
     shortDate(iso) {

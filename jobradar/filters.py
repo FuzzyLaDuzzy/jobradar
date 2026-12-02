@@ -71,6 +71,19 @@ def location_status(job: Job, search: dict) -> bool | None:
     return False
 
 
+_SLASH_RE = re.compile(r"([a-z0-9#+]+)\s*/\s*([a-z0-9#+]+)")
+
+
+def _one_of_two_levels(title: str, words: list[str]) -> str:
+    """The normalised title without a skipped word that is one of two levels on offer: "Consultant / Senior
+    Consultant", "Manager/Consultant". A slash away from the word ("S/4HANA", "CI/CD") or between two skipped
+    words ("Senior/Lead") changes nothing."""
+    def keep_the_other(match: re.Match) -> str:
+        left, right = (bool(matched_terms(side, words)) for side in match.groups())
+        return match.group(0) if left == right else match.group(2 if left else 1)
+    return _SLASH_RE.sub(keep_the_other, title)
+
+
 def quick_reject(job: Job, search: dict) -> str | None:
     company = normalize(job.company)
     for name in search.get("exclude_companies") or []:
@@ -80,7 +93,8 @@ def quick_reject(job: Job, search: dict) -> str | None:
     roles = search.get("roles") or []
     # the words of a role you're after ("Product Manager", "Tech Lead") don't count as a level
     level_title = levels.without_roles(title, roles)
-    hits = matched_terms(level_title, levels.skipped_title_words(search))
+    skipped = levels.skipped_title_words(search)
+    hits = matched_terms(_one_of_two_levels(level_title, skipped), skipped)
     if hits:
         return f"título sénior ({hits[0]})"
     # with levels chosen: the title (or, when it names no level, the site's contract / level field)

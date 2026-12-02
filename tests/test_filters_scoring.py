@@ -25,6 +25,25 @@ def test_titles_rejected(cfg, title, reason):
     assert quick_reject(job(title=title), cfg["search"]).startswith(reason)
 
 
+@pytest.mark.parametrize("title", [
+    "Consultant / Senior Consultant - Artificial Intelligence & Data",  # Deloitte, Braga, 01/12/2026
+    "SAP Logistics Manager/Consultant",  # Accenture, Lisboa, Coimbra and Braga
+    "Junior/Senior Java Developer",
+])
+def test_a_title_offering_two_levels_is_not_senior(cfg, title):
+    # the level word next to a "/" is one of the levels on offer, and the other one isn't skipped
+    assert not (quick_reject(job(title=title), cfg["search"]) or "").startswith("título sénior")
+
+
+@pytest.mark.parametrize("title", [
+    "Senior SAP Data Migration Consultant – S/4HANA (SNP)",  # a slash, but not next to the level word
+    "Senior/Lead Data Engineer",  # both levels are skipped
+    "DevOps Engineer – CI/CD Lead",
+])
+def test_a_slash_elsewhere_keeps_the_title_senior(cfg, title):
+    assert quick_reject(job(title=title), cfg["search"]).startswith("título sénior")
+
+
 def test_extracurricular_is_not_curricular(cfg):
     search = {**cfg["search"], "exclude_keywords": ["curricular"]}
     assert quick_reject(job(title="Estágio Extracurricular em Engenharia Informática"), search) is None

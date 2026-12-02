@@ -69,7 +69,9 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
         lines.append(_line(run["source"], f"lidas {run['fetched']}", f"mantidas {run['kept']}", run["status"],
                            run["message"] if run["status"] == "error" else ""))
     for problem in db.source_health(sources):
-        lines.append(f"com problemas: {problem['source']} ({problem['kind']})")
+        # never a job: usually a company with no openings in the zone, not a broken source
+        lines.append(f"nunca trouxe vagas: {problem['source']}" if problem["kind"] == "never"
+                     else f"com problemas: {problem['source']} ({problem['kind']})")
 
     listed = [j for j in jobs if j["status"] != "descartada"]
     lines.append(f"\n# Vagas ativas: {sum(bool(j['active']) for j in listed)}")

@@ -203,6 +203,7 @@
             {{ t('Sem resposta há {n} dias: escrever follow-up', { n: waitingDays(j) }) }}
           </button>
           <span class="badge" v-if="j.flags.reposted" :title="t('A empresa voltou a publicar esta vaga: o estado e as notas passaram para aqui.')">{{ t('Republicada') }}</span>
+          <span class="badge warn" v-if="j.applied_twin">{{ twinText(j.applied_twin) }}</span>
           <span class="badge warn" v-if="j.flags.years_required >= 2">{{ t('Pede {n}+ anos', { n: j.flags.years_required }) }}</span>
           <span class="badge warn" v-if="!j.active">{{ t('Já não está publicada') }}</span>
         </div>
@@ -343,11 +344,12 @@
         <button type="button" class="btn icon" @click="sourcesOpen = false" :aria-label="t('Fechar')">✕</button>
       </header>
       <p class="muted small">{{ t('O que cada fonte trouxe na última procura: relevantes são as que passaram os teus filtros.') }}</p>
-      <div class="health" v-if="health.length">
+      <div class="health" v-if="brokenHealth.length">
         <b>⚠ {{ t('Fontes que parecem avariadas') }}</b>
-        <ul><li v-for="h in health" :key="h.source">{{ healthText(h) }}</li></ul>
+        <ul><li v-for="h in brokenHealth" :key="h.source">{{ healthText(h) }}</li></ul>
         <p class="muted small">{{ t('Se for normal (a fonte não tem vagas na tua zona), podes tirá-la das fontes no ⚙.') }}</p>
       </div>
+      <p class="muted small" v-for="h in health.filter((h) => h.kind === 'never')" :key="h.source">{{ healthText(h) }}</p>
       <ul class="source-list">
         <li v-for="(r, i) in sourceGroups.top" :key="r.source" :class="[r.status, { broken: brokenSources.has(r.source) }]" :style="{ '--i': Math.min(i, 20) }">
           <span class="dot"></span>
