@@ -10,7 +10,7 @@ from typing import Callable
 
 import httpx
 
-from . import scoring, watch
+from . import gemini, scoring, watch
 from .db import Database
 from .filters import evaluate, quick_reject
 from .models import Job
@@ -161,6 +161,9 @@ def score_new(cfg: dict, db: Database, llm_client=None) -> None:
         )
         try:
             result = scoring.llm_score(job, cfg, llm_client, examples)
+        except gemini.GeminiError as exc:  # busy or over the free quota: the rest wait for the next search
+            log.warning("A avaliação da IA fica para a próxima procura: %s", exc)
+            break
         except Exception:  # never let the LLM break a refresh
             log.exception("LLM scoring failed for %s", row["uid"])
             break

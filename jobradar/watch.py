@@ -83,19 +83,22 @@ def is_relevant(lines: list[str], words: list[str], search: dict | None = None) 
                and not _excluded(line, search or {}) for line in lines)
 
 
-def _robots(get, origin: str) -> urllib.robotparser.RobotFileParser | None:
-    """The site's robots.txt rules; None when they can't be read. As RFC 9309 says: a missing file (404 and the
-    like) allows everything, a server error, a 401/403 or no answer allows nothing."""
+def _robots(get, origin: str) -> urllib.robotparser.RobotFileParser | str:
+    """The site's robots.txt rules; when they can't be read, why (a 403, a timeout, a browser check). As RFC 9309
+    says: a missing file (404 and the like) allows everything, a server error, a 401/403 or no answer allows
+    nothing."""
     rules = urllib.robotparser.RobotFileParser()
     try:
         rules.parse(get(origin + "/robots.txt").splitlines())
     except httpx.HTTPStatusError as exc:
         code = exc.response.status_code
         if code >= 500 or code in (401, 403):
-            return None
+            return str(code)
         rules.parse([])
-    except (httpx.HTTPError, RuntimeError):
-        return None
+    except httpx.HTTPError as exc:
+        return type(exc).__name__
+    except RuntimeError as exc:  # LinkError: the browser check, a name that can't be found
+        return str(exc).rstrip(".")
     return rules
 
 
@@ -121,8 +124,9 @@ def check_pages(db, cfg: dict, client, now: str, pause: float = 1.0) -> list[dic
             origin = f"{parts.scheme}://{parts.netloc}"
             if origin not in robots:
                 robots[origin] = _robots(get, origin)
-            if robots[origin] is None:
-                raise link.LinkError(t("não deu para ler o robots.txt do site: a página fica por ler"))
+            if isinstance(robots[origin], str):
+                raise link.LinkError(t("não deu para ler o robots.txt do site ({error}): a página fica por ler",
+                                       error=robots[origin]))
             if not robots[origin].can_fetch(USER_AGENT, url):
                 raise link.LinkError(t("o robots.txt do site não deixa ler esta página"))
             lines = page_lines(get(url))

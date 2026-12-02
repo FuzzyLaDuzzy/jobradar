@@ -158,17 +158,24 @@ def test_a_robots_txt_that_cant_be_read_means_the_page_isnt_read(tmp_path, monke
     db = Database(tmp_path / "t.db")
     db.add_watched("Instável", "https://e.pt/jobs")
     db.add_watched("Fechada", "https://f.pt/jobs")
+    db.add_watched("Lenta", "https://g.pt/jobs")
     asked = []
 
     def handler(request):
-        asked.append((request.headers["Host"], request.url.path))
+        host = request.headers["Host"]
+        asked.append((host, request.url.path))
         if request.url.path == "/robots.txt":
-            return httpx.Response(503 if request.headers["Host"] == "e.pt" else 403)
+            if host == "g.pt":
+                raise httpx.ReadTimeout("timed out", request=request)
+            return httpx.Response(503 if host == "e.pt" else 403)
         return httpx.Response(200, text=TEXT, headers={"content-type": "text/html"})
 
     watch.check_pages(db, cfg, httpx.Client(transport=httpx.MockTransport(handler)), "2026-11-19T09:00", pause=0)
-    assert ("e.pt", "/jobs") not in asked and ("f.pt", "/jobs") not in asked
+    assert not {("e.pt", "/jobs"), ("f.pt", "/jobs"), ("g.pt", "/jobs")} & set(asked)
     assert all("robots.txt" in p["error"] and not p["lines"] for p in db.watched_pages())
+    # the error says why: without it, a page that's never read can't be told from a site that blocks robots
+    by = {p["name"]: p["error"] for p in db.watched_pages()}
+    assert "503" in by["Instável"] and "403" in by["Fechada"] and "ReadTimeout" in by["Lenta"]
 
 
 def test_robots_js_pages_and_a_site_down_are_errors_of_that_page_only(tmp_path, monkeypatch, cfg):

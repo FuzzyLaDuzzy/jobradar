@@ -17,7 +17,8 @@ EN = {
     "a página precisa de JavaScript: não dá para vigiar": "the page needs JavaScript: it can't be watched",
     "Não foi possível abrir a página ({error}).": "Couldn't open the page ({error}).",
     "Esta página não está a ser vigiada.": "This page isn't being watched.",
-    "não deu para ler o robots.txt do site: a página fica por ler": "couldn't read the site's robots.txt: the page isn't read",
+    "não deu para ler o robots.txt do site ({error}): a página fica por ler":
+        "couldn't read the site's robots.txt ({error}): the page isn't read",
     "Erro inesperado ao ler a página.": "Unexpected error reading the page.",
     "Este link não é um endereço válido.": "This link isn't a valid address.",
     "O link não pode ter um utilizador nem uma palavra-passe.": "The link can't have a user name or a password.",

@@ -151,3 +151,27 @@ def test_scoring_learns_from_your_choices(cfg, monkeypatch):
     assert prompt.index("discarded") < prompt.index("Job posting:")
     scoring.llm_score(job, gemini_cfg(cfg), client(handler))  # no choices yet: no section
     assert "more like these" not in seen[1]
+
+
+def test_a_busy_gemini_waits_for_the_next_search_without_a_traceback(tmp_path, cfg, monkeypatch, caplog):
+    from jobradar import refresh
+    from jobradar.db import Database
+    from jobradar.models import Job
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    db = Database(tmp_path / "t.db")
+    for n in "12":
+        job = Job(source="s", external_id=n, company="X", title="AI Engineer", location="Braga", url="u" + n)
+        db.upsert(job, 50, [], {}, "2026-11-23T09:00")
+    asked = []
+
+    def handler(request):
+        asked.append(request)
+        return httpx.Response(503, json={"error": {"code": 503, "message": "high demand"}})
+
+    with caplog.at_level("WARNING", logger="jobradar"):
+        refresh.score_new(gemini_cfg(cfg), db, client(handler))
+    assert len(asked) == 1  # it stops at the first: the others would get the same answer
+    assert len(db.unscored(10)) == 2  # they're scored in the next search
+    # an expected answer (busy, over the free quota) is one line in jobradar.log, not a traceback
+    [record] = [r for r in caplog.records if r.name == "jobradar"]
+    assert record.levelname == "WARNING" and record.exc_info is None and "muita procura" in record.getMessage()
