@@ -25,6 +25,8 @@ def test_the_build_is_a_folder_of_plain_files(tmp_path):
     # the demo answers before the app asks
     assert page.index("demo/fixtures.js") < page.index("demo/demo.js") < page.index("static/app.js")
     assert 'class="demo-bar"' in page and 'name="robots" content="noindex"' in page
+    # a link to it on LinkedIn or in a chat shows a card: the image's address must be absolute
+    assert 'property="og:image" content="https://' in page and 'property="og:description"' in page
     for name in ("static/app.js", "static/style.css", "static/vue.global.prod.js", "demo/demo.js", "demo/fixtures.js"):
         assert (out / name).is_file()
     build.build(out)  # again over its own folder

@@ -31,6 +31,19 @@ BAR = """<div class="demo-bar" role="note">
 """
 
 
+# the card a link to the demo gets on LinkedIn and in chats; the image is the portfolio's, so its address is absolute
+META = """  <meta name="description" content="JobRadar's real interface with made-up jobs: finds jobs in Portugal on many sites at once and scores each one against your profile. Nothing to install, nothing leaves the page.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="JobRadar · live demo">
+  <meta property="og:description" content="Finds jobs in Portugal on many sites at once and scores each one against your profile. Try the real interface with made-up jobs, nothing to install.">
+  <meta property="og:url" content="https://fuzzyladuzzy.github.io/porfolio/jobradar-demo/">
+  <meta property="og:image" content="https://fuzzyladuzzy.github.io/porfolio/projects/jobradar-poster.jpg">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="800">
+  <meta name="twitter:card" content="summary_large_image">
+"""
+
+
 def replace_once(text: str, old: str, new: str) -> str:
     if text.count(old) != 1:
         raise SystemExit(f"index.html changed: expected {old!r} once, found it {text.count(old)} times")
@@ -43,7 +56,7 @@ def page() -> str:
     html = html.replace('"/static/', '"static/')  # wherever the folder is served from
     html = replace_once(html, "<title>JobRadar</title>",
                         '<title>JobRadar · live demo</title>\n  <meta name="robots" content="noindex">')
-    html = replace_once(html, "</head>", STYLE + "</head>")
+    html = replace_once(html, "</head>", META + STYLE + "</head>")
     html = replace_once(html, '<div id="app" v-cloak>', BAR + '<div id="app" v-cloak>')
     # before app.js: the requests it makes are answered from the start
     return replace_once(html, '<script src="static/app.js"></script>',
