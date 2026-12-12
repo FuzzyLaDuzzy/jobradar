@@ -115,7 +115,9 @@ def main() -> None:
 
     from .app import ALLOWED_HOSTS, create_app
 
-    app = create_app(config_path=args.config, db_path=args.db, allowed_hosts=[*ALLOWED_HOSTS, args.host])
+    # JOBRADAR_ALLOWED_HOSTS: the app's own domain in the cloud (e.g. the Container App's), separated by spaces.
+    hosts = [*ALLOWED_HOSTS, args.host, *os.environ.get("JOBRADAR_ALLOWED_HOSTS", "").split()]
+    app = create_app(config_path=args.config, db_path=args.db, allowed_hosts=hosts)
     if not args.no_browser:
         threading.Timer(1.2, lambda: open_window(url)).start()
     print(t("JobRadar a correr em {url}  (Ctrl+C para parar)", url=url))

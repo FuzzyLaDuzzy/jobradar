@@ -231,3 +231,22 @@ def test_llm_scores_new_jobs(tmp_path, monkeypatch):
 def test_index_served(client):
     r = client.get("/")
     assert r.status_code == 200 and "JobRadar" in r.text
+
+
+def test_serve_also_accepts_the_hosts_in_jobradar_allowed_hosts(tmp_path, monkeypatch):
+    """In the cloud the app answers on its own domain (the Container App's), given by the environment."""
+    import sys
+
+    import uvicorn
+
+    from jobradar import __main__ as cli, app
+
+    seen = {}
+    monkeypatch.setattr(app, "create_app", lambda **kw: seen.update(kw))
+    monkeypatch.setattr(uvicorn, "run", lambda *a, **kw: None)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("JOBRADAR_ALLOWED_HOSTS", "jobradar.example.azurecontainerapps.io")
+    monkeypatch.setattr(sys, "argv", ["jobradar", "--config", str(tmp_path / "config.yaml"), "--db", str(tmp_path / "j.db"),
+                                      "--host", "0.0.0.0", "--port", "8765", "--no-browser"])
+    cli.main()
+    assert {"127.0.0.1", "localhost", "jobradar.example.azurecontainerapps.io"} <= set(seen["allowed_hosts"])
