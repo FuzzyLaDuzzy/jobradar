@@ -12,7 +12,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import i18n, levels, message, profile, salary
+from . import countries, i18n, levels, message, profile, salary
 from .db import STATUSES, Database
 from .text import normalize
 
@@ -77,7 +77,7 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
     lines.append(f"\n# Vagas ativas: {sum(bool(j['active']) for j in listed)}")
     lines.append("uid | título | empresa | local | encaixe | estado | salário | publicada | fonte")
     for j in listed:
-        pay = salary.of_job(j)
+        pay = salary.of_job(j, countries.salary_months(countries.current))
         status = j["status"] if j["active"] else f"{j['status']} (já não está publicada)"
         # one field per column, "-" when empty: a missing salary mustn't shift the date under "salário"
         lines.append(" | ".join(str(f) if f not in (None, "") else "-" for f in (

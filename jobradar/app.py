@@ -22,7 +22,7 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config as config_mod
-from . import bliss, discover, gemini, i18n, levels, link, message, practice, profile, salary, scoring, skills, watch
+from . import bliss, countries, discover, gemini, i18n, levels, link, message, practice, profile, salary, scoring, skills, watch
 from .i18n import t
 from .db import STATUSES, Database
 from .filters import reason_label
@@ -82,7 +82,7 @@ class LinkBody(BaseModel):
 
 
 def _salary(job: dict) -> dict | None:
-    return salary.of_job(job)
+    return salary.of_job(job, countries.salary_months(countries.current))
 
 
 def _cell(value) -> str:

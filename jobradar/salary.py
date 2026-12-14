@@ -1,7 +1,7 @@
 """The salary a posting states, if it states one: "1.200€ - 1.500€", "€30K-40K", "30 000 € brutos/ano".
 
 Only amounts in euros, and only plausible ones (a 9,60 € meal allowance is not a salary). A yearly amount is
-also given per month, over 14 payments as is usual in Portugal, so the filter compares like with like.
+also given per month, over the payments of the country (14 in Portugal, 12 elsewhere), so the filter compares like with like.
 """
 
 from __future__ import annotations
@@ -21,7 +21,6 @@ _PATTERNS = [
 _YEAR = re.compile(r"^.{0,25}?(/\s*ano|por ano|anua|ano\b|/\s*year|per year|a year|annual|p\.?\s?a\.)", re.I | re.S)
 _MONTH = re.compile(r"^.{0,25}?(/\s*m[eê]s|por m[eê]s|mensa|/\s*month|per month|a month|monthly)", re.I | re.S)
 _HOUR = re.compile(r"^\s*(/\s*h\b|/\s*hora|por hora|/\s*hour|per hour|an hour)", re.I)
-MONTHS = 14  # payments a year in Portugal
 
 
 def _number(digits: str, thousands: str) -> float:
@@ -36,12 +35,12 @@ def _number(digits: str, thousands: str) -> float:
     return value * 1000 if thousands else value
 
 
-def of_job(job: dict) -> dict | None:
+def of_job(job: dict, months: int = 14) -> dict | None:
     """The salary written in a job's title, contract or description."""
-    return find(" ".join([job.get("title") or "", job.get("contract") or "", job.get("description") or ""]))
+    return find(" ".join([job.get("title") or "", job.get("contract") or "", job.get("description") or ""]), months)
 
 
-def find(text: str) -> dict | None:
+def find(text: str, months: int = 14) -> dict | None:
     """{"text": as written in the posting, "min"/"max": per month in euros, "period": "month" or "year"}, or None."""
     text = text or ""
     for pattern in _PATTERNS:
@@ -58,7 +57,7 @@ def find(text: str) -> dict | None:
                 period = "month"
             else:  # nothing said: a "30k" or a five-digit amount is per year
                 period = "year" if low >= 7000 else "month"
-            per_month = 1 if period == "month" else MONTHS
+            per_month = 1 if period == "month" else months
             low, high = round(low / per_month), round(high / per_month)
             if not 500 <= low <= high <= 20000:  # not a salary: an allowance, a bonus, a price…
                 continue

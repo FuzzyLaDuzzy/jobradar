@@ -168,3 +168,9 @@ def test_filter_change_from_the_cut_tab(client):
     assert client.post("/api/filters", json={"action": "remove", "field": "locations", "word": "braga"}).status_code == 400
     assert client.post("/api/filters", json={"action": "add", "field": "profile", "word": "x"}).status_code == 422
     assert client.post("/api/filters", json={"action": "add", "field": "locations", "word": "a\nscoring: {}"}).status_code == 422
+
+
+def test_the_salary_on_each_job_uses_the_country(monkeypatch):
+    from jobradar import countries
+    monkeypatch.setattr(countries, "current", "es")
+    assert app_module._salary({"title": "", "contract": "", "description": "30 000 € por ano"})["min"] == 2500

@@ -34,3 +34,9 @@ def test_no_salary(text):
 def test_the_first_plausible_amount_wins():
     text = "Cartão refeição 10€. Salário: 1 400 € a 1 800 € por mês."
     assert salary.find(text)["min"] == 1400
+
+
+def test_a_yearly_salary_is_split_by_the_payments_of_the_country():
+    assert salary.find("30 000 € brutos por ano", months=12)["min"] == 2500
+    assert salary.find("30 000 € brutos por ano")["min"] == round(30000 / 14)
+    assert salary.find("1.200€ brutos por mês", months=12)["min"] == 1200
