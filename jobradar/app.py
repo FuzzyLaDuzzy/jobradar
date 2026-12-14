@@ -192,6 +192,7 @@ class ProfileBody(BaseModel):
     positions: list[str] = Field(default_factory=list, max_length=200)
     locations: list[str] = Field(default_factory=list, max_length=50)  # empty: config.validate says so
     allow_remote: bool = False
+    country: str | None = Field(None, max_length=8)  # None: left as it is
     roles: list[str] | None = Field(None, max_length=50)  # None: left as they are
     levels: list[Level] | None = None  # none or all of them: any level; None: left as they are
 

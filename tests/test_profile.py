@@ -13,7 +13,7 @@ import yaml
 from fastapi.testclient import TestClient
 
 from jobradar import app as app_mod
-from jobradar import config, message
+from jobradar import config, message, profile
 from jobradar.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -159,3 +159,35 @@ def test_messages_use_the_profile_lists():
     prompt = message._prompt({"title": "Dev"}, {"name": "Ana", "projects": ["App de reservas"], "education": []},
                              "Escreve.")
     assert "Projetos:\n- App de reservas" in prompt and "Formação" not in prompt
+
+
+def test_the_profile_shows_and_saves_the_country(cfg):
+    assert profile.from_config(cfg)["country"] == "pt"
+    form = profile.clean({**profile.from_config(cfg), "country": "es", "locations": ["madrid"]})
+    assert profile.changes(form, cfg)[("search", "country")] == "es"
+
+
+def test_a_country_not_in_the_table_is_left_as_it_is(cfg):
+    form = profile.clean({**profile.from_config(cfg), "country": "uk"})
+    assert "country" not in form
+    assert ("search", "country") not in profile.changes(form, cfg)
+
+
+def test_a_config_without_a_country_gains_no_line_when_saved_in_portugal(cfg):
+    del cfg["search"]["country"]
+    form = profile.clean(profile.from_config(cfg))
+    assert ("search", "country") not in profile.changes(form, cfg)
+
+
+@pytest.mark.parametrize("country, expected", [("es", "es"), ("uk", None)])
+def test_reading_the_cv_fills_the_country_only_from_the_table(config_path, monkeypatch, country, expected):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+    reply = {**AI_PROFILE, "locations": ["madrid"], "country": country}
+
+    def create(**kwargs):
+        return SimpleNamespace(stop_reason="end_turn", content=[SimpleNamespace(type="text", text=json.dumps(reply))])
+
+    llm = SimpleNamespace(beta=SimpleNamespace(messages=SimpleNamespace(create=create)))
+    cfg = {**yaml.safe_load(config_path.read_text(encoding="utf-8")),
+           "scoring": {"llm": {"enabled": True, "provider": "anthropic"}}}
+    assert profile.read_cv(PDF, cfg, llm).get("country") == expected
