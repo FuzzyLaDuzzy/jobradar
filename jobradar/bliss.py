@@ -162,9 +162,10 @@ Regras:
   "asked": false quando és tu a sugeri-la. {acting} As ações:
   - {{"type": "status", "uid": "...", "status": "..."}}: mudar o estado de uma vaga. Estados: {statuses}.
   - {{"type": "search", "positions": [...], "locations": [...], "roles": [...], "levels": [...],
-    "allow_remote": true|false}}: mudar a procura; manda só os campos a mudar, cada lista inteira como deve
-    ficar. positions são as palavras de área que o título tem de ter (nunca níveis como júnior ou estágio,
-    que vão em levels); locations a zona; roles os cargos; levels de {levels}.
+    "allow_remote": true|false, "country": "..."}}: mudar a procura; manda só os campos a mudar, cada lista inteira
+    como deve ficar. positions são as palavras de área que o título tem de ter (nunca níveis como júnior ou
+    estágio, que vão em levels); locations a zona; roles os cargos; levels de {levels}. country é o código do
+    país ({countries}), só quando a zona passa para outro país, e sempre com locations.
   - {{"type": "skills", "add": [...], "remove": [...]}}: juntar ou tirar competências do perfil.
   - {{"type": "note", "uid": "...", "text": "..."}}: juntar uma nota a uma vaga, a seguir às que já tem.
   - {{"type": "add_job", "url": "https://..."}}: juntar às Guardadas a vaga de um link.
@@ -235,6 +236,9 @@ def _search(action: dict) -> dict | None:
         out["levels"] = chosen
     if isinstance(action.get("allow_remote"), bool):
         out["allow_remote"] = action["allow_remote"]
+    country = str(action.get("country") or "").strip().lower()
+    if country in countries.COUNTRIES and "locations" in out:  # alone it would leave Braga in Spain
+        out["country"] = country
     return out if len(out) > 1 else None  # nothing valid left to change
 
 
@@ -333,5 +337,6 @@ def reply(messages: list[dict], db: Database, cfg: dict, client=None, job_uid: s
     prompt = (f"<sobre>\n{ABOUT}\n</sobre>\n\n{snapshot(db, cfg, question, job_uid, sources)}\n\n"
               f"<conversa>\n{_inert(talk)}\n</conversa>\n\n{ANSWER_IN[_language_of(question, i18n.language)]}")
     system = SYSTEM.format(language="inglês" if i18n.language == "en" else "português europeu",
-                           statuses=", ".join(STATUSES), levels=", ".join(levels.LEVELS), acting=ACTING[bool(auto)])
+                           statuses=", ".join(STATUSES), levels=", ".join(levels.LEVELS), acting=ACTING[bool(auto)],
+                           countries=", ".join(countries.COUNTRIES))
     return parse(message._generate(system, prompt, cfg, client), {j["uid"] for j in db.all_jobs()}, links_in(last))

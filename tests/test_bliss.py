@@ -509,3 +509,14 @@ def test_bliss_voice_stream(tmp_path, monkeypatch, make_client):
     assert tc.post("/api/bliss/voice/stream", json={"text": "Olá"}).status_code == 429  # the app doesn't retry
     monkeypatch.setattr(app_module.gemini, "speak_stream", lambda text: iter([]))
     assert tc.post("/api/bliss/voice/stream", json={"text": "Olá"}).status_code == 502  # the app tries /voice
+
+
+def test_parse_search_takes_a_country_with_its_zone():
+    assert bliss._search({"type": "search", "country": "ES", "locations": ["Madrid"]}) == \
+        {"type": "search", "country": "es", "locations": ["madrid"]}
+
+
+def test_parse_search_drops_a_country_without_a_zone_or_not_in_the_table():
+    assert bliss._search({"type": "search", "country": "es"}) is None
+    assert bliss._search({"type": "search", "country": "uk", "locations": ["london"]}) == \
+        {"type": "search", "locations": ["london"]}
