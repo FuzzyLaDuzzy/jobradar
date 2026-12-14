@@ -747,3 +747,13 @@ def test_factorial_only_opens_job_pages_on_its_own_site(make_client):
     jobs = factorial.fetch(make_client(handler), {"company": "fortestore"}, prefilter=lambda j: "Developer" in j.title)
     assert "127.0.0.1" not in hosts and hosts.count("fortestore.factorialhr.pt") == 2  # the list and one job page
     assert [j.title for j in jobs if j.description] == ["Software Developer"]
+
+
+def test_workable_remote_job_without_a_city_keeps_the_country():
+    item = {"id": "A1B2C3", "title": "Customer Success Specialist", "company": {"title": "Xolo"},
+            "workplace": "remote", "location": {"city": "", "subregion": None, "countryName": "Spain"},
+            "locations": ["TELECOMMUTE", "Spain"], "url": "https://jobs.workable.com/view/A1B2C3",
+            "created": "2026-12-10T09:00:00.000Z", "description": "<p>Location: Remote in Spain</p>"}
+    job = workable.to_job(item)
+    assert job.location == "Spain"
+    assert job.work_model == "remote"

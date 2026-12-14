@@ -18,13 +18,15 @@ WORK_MODELS = {"on_site": "on-site", "hybrid": "hybrid", "remote": "remote"}
 
 def to_job(item: dict) -> Job:
     company = item.get("company") or {}
+    place = item.get("location") or {}
     sections = (item.get("description"), item.get("requirementsSection"), item.get("benefitsSection"))
     return Job(
         source="workable",
         external_id=item["id"],
         company=company.get("title") or "",
         title=item.get("title") or "",
-        location=(item.get("location") or {}).get("city") or "",
+        # a remote job often has no city, only the country ("Spain"): the area filter reads it
+        location=place.get("city") or place.get("countryName") or "",
         url=item.get("url") or "",
         posted_at=(item.get("created") or "")[:10] or None,
         description=strip_html("".join(s for s in sections if s)),
