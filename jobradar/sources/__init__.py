@@ -102,6 +102,8 @@ def with_area(kind: str, entry: dict, search: dict, sources: dict | None = None)
         "successfactors": {"location": places},
         "workable": {"location": places},
         "iefp": {"location": places},
+        # the companies followed on SmartRecruiters: their jobs in your country
+        "smartrecruiters": {"country": countries.code_of(search)},
         # Sapo Emprego searches by district: the place names of the area that are districts
         "sapo": {"location_names": search.get("locations") or []},
         "smartrecruiters_search": {"keyword": places,

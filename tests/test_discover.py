@@ -1,6 +1,7 @@
 import httpx
 
 from jobradar.db import Database
+from jobradar import discover
 from jobradar.discover import run, slugs
 from jobradar.models import Job
 
@@ -63,3 +64,12 @@ def test_discover_finds_a_factorial_site_asking_for_html():
     with httpx.Client(transport=httpx.MockTransport(handler), headers={"Accept": "application/json"}) as c:
         found = discover.probe(c, "Peek Health", pause=0)
     assert [(kind, slug, jobs) for _, kind, slug, jobs, _ in found] == [("factorial", "peekhealth", 1)]  # not the open application
+
+
+def test_following_a_smartrecruiters_company_does_not_pin_portugal():
+    assert discover.entry("smartrecruiters", "Bosch", "BoschGroup") == {"company": "BoschGroup"}
+
+
+def test_company_suffixes_of_other_countries_are_left_out():
+    for name in ("Acme GmbH", "Acme SL", "Acme SAS", "Acme BV", "Acme Srl", "Acme Oy"):
+        assert discover.slugs(name) == ["acme"], name

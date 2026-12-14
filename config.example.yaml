@@ -176,25 +176,18 @@ sources:
   # unless the entry sets its own `search` (Workday) or `location` (SuccessFactors).
   smartrecruiters:            # https://jobs.smartrecruiters.com/<company>
     - company: BoschGroup
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=bosch.com&sz=128
     - company: continental    # jobs in Lousado (Famalicão)
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=continental.com&sz=128
     - company: devoteam
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=devoteam.com&sz=128
     - company: jscrambler
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=jscrambler.com&sz=128
     - company: ubiwhere
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=ubiwhere.com&sz=128
     - company: tonicapp
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=tonicapp.com&sz=128
     - company: cegid          # Primavera BSS, in Braga, is now Cegid
-      country: pt
       logo: https://www.google.com/s2/favicons?domain=cegid.com&sz=128
   lever:                      # https://jobs.lever.co/<site>
     - site: farfetch

@@ -55,7 +55,7 @@ def test_find_a_company_and_follow_it(config_path, monkeypatch):
     assert data["followed"] is False
     sr, ashby = data["found"]
     assert sr == {"platform": "smartrecruiters", "slug": "acmesoftware", "jobs": 12, "place": "Braga",
-                  "entry": {"company": "acmesoftware", "country": "pt"}}
+                  "entry": {"company": "acmesoftware"}}
     assert ashby["entry"] is None  # a platform the app doesn't read yet
 
     assert client.post("/api/sources", json={"kind": "smartrecruiters", "entry": sr["entry"]}).json() == {"ok": True}

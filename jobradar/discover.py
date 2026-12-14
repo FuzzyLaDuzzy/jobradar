@@ -44,14 +44,15 @@ PROBES = {
 ENTRIES = {
     "bamboohr": lambda name, slug: {"name": name, "site": slug},
     "lever": lambda name, slug: {"site": slug, "company": name},
-    "smartrecruiters": lambda name, slug: {"company": slug, "country": "pt"},
+    "smartrecruiters": lambda name, slug: {"company": slug},  # read in the country of the search (with_area)
     "recruitee": lambda name, slug: {"company": slug, "name": name},
     "teamtailor": lambda name, slug: {"company": slug, "name": name},
     "factorial": lambda name, slug: {"company": slug, "name": name},
     "greenhouse": lambda name, slug: {"company": slug, "name": name},
     "breezy": lambda name, slug: {"company": slug, "name": name},
 }
-_SUFFIXES = {"lda", "sa", "s", "a", "unipessoal", "portugal", "pt", "group", "grupo"}
+_SUFFIXES = {"lda", "sa", "s", "a", "unipessoal", "portugal", "pt", "group", "grupo",
+             "gmbh", "ag", "sl", "slu", "sas", "sarl", "bv", "nv", "srl", "spa", "ltd", "oy"}
 
 
 def entry(platform: str, name: str, slug: str) -> dict | None:

@@ -98,3 +98,13 @@ def test_first_run_starts_from_the_example(tmp_path):
     path.write_text("mine", encoding="utf-8")
     assert config.ensure(path) is False  # never overwrites yours
     assert path.read_text(encoding="utf-8") == "mine"
+
+
+def test_smartrecruiters_companies_follow_the_country_unless_the_entry_names_one():
+    assert with_area("smartrecruiters", {"company": "BoschGroup"}, {"country": "es"})["country"] == "es"
+    assert with_area("smartrecruiters", {"company": "BoschGroup", "country": "pt"}, {"country": "es"})["country"] == "pt"
+    assert with_area("smartrecruiters", {"company": "BoschGroup"}, {"locations": ["braga"]})["country"] == "pt"
+
+
+def test_the_example_config_pins_no_country_on_the_companies(cfg):
+    assert all("country" not in entry for entry in cfg["sources"]["smartrecruiters"])
