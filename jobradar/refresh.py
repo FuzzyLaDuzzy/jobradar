@@ -10,7 +10,7 @@ from typing import Callable
 
 import httpx
 
-from . import gemini, scoring, watch
+from . import countries, gemini, scoring, watch
 from .db import Database
 from .filters import evaluate, quick_reject
 from .models import Job
@@ -29,8 +29,9 @@ def _fetch_all(cfg: dict, client, fetchers: dict[str, Callable], prefilter, on_p
     The platforms are read at the same time, but the sources of one platform still one after the other:
     no site gets more requests at once than before (Lever's 1 a second, say)."""
     search = cfg.get("search") or {}
+    off = countries.off_sources(countries.code_of(search))  # Portugal's job boards, in another country
     groups = [(kind, fetchers[kind], entries or []) for kind, entries in (cfg.get("sources") or {}).items()
-              if kind in fetchers]
+              if kind in fetchers and kind not in off]
     # on_progress({"sources": [...], "done": [...]}): at the start and as each source is read (the progress bar)
     labels = [source_label(kind, entry) for kind, _, entries in groups for entry in entries]
     done: list[str] = []

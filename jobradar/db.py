@@ -7,6 +7,7 @@ import threading
 from datetime import date, datetime, timezone
 from pathlib import Path
 
+from . import countries
 from .models import Job
 from .text import company_key, normalize
 
@@ -334,7 +335,11 @@ class Database:
         return [_row_to_dict(r) for r in rows]
 
     def all_jobs(self) -> list[dict]:
-        return merge_duplicates(self._listed())
+        """The jobs to list. A Portuguese job board's ones leave the lists in another country (the source is
+        switched off there) unless saved or applied to, and come back with Portugal: nothing changes in the base."""
+        off = countries.off_sources(countries.current)
+        return merge_duplicates([j for j in self._listed()
+                                 if j["source"].split(":")[0] not in off or j["status"] in _TRACKED])
 
     def copies(self, uid: str) -> list[str]:
         """The other copies of a job on other sites (see duplicate_key), so a status or note reaches all."""

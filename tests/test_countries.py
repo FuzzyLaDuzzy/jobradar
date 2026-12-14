@@ -1,7 +1,19 @@
 """JobRadar outside Portugal: the country in `search`, what it changes, and the sources it switches off."""
-import yaml
+import shutil
+from pathlib import Path
+from types import SimpleNamespace
 
-from jobradar import config as config_mod, countries
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from jobradar import config as config_mod, countries, sources
+from jobradar.app import create_app
+from jobradar.db import Database
+from jobradar.models import Job
+from jobradar.refresh import run_refresh
+
+ROOT = Path(__file__).resolve().parent.parent
 
 PORTUGAL_CITIES = ["porto", "lisboa", "lisbon", "braga", "aveiro", "coimbra", "leiria", "setubal", "faro", "viseu",
                    "evora", "guimaraes", "braganca", "vila real", "viana do castelo", "castelo branco", "covilha",
@@ -66,3 +78,54 @@ def test_loading_the_config_sets_the_current_country(tmp_path, cfg):
 
 def test_the_example_config_is_in_portugal(cfg):
     assert cfg["search"]["country"] == "pt"
+
+
+def test_a_search_abroad_does_not_read_the_portuguese_sources(tmp_path, cfg):
+    cfg["search"].update(country="es", locations=["madrid"], locations_primary=["madrid"])
+    read = []
+    fetchers = {kind: (lambda kind: lambda c, e, prefilter=None: read.append(kind) or [])(kind)
+                for kind in ("itjobs", "netempregos", "workable")}
+    runs = run_refresh(cfg, Database(tmp_path / "t.db"), client=SimpleNamespace(), fetchers=fetchers, score=False)
+    assert read == ["workable"]
+    assert {r["source"] for r in runs} == {"workable"}
+
+
+def test_the_sources_in_use_leave_out_the_ones_off_in_the_country(cfg):
+    assert {"itjobs", "workable"} <= sources.labels_in_use(cfg)
+    cfg["search"]["country"] = "es"
+    in_use = sources.labels_in_use(cfg)
+    assert "itjobs" not in in_use and "workable" in in_use
+
+
+def stored(external_id, title, source):  # different titles: the same title would be merged as one job
+    return Job(source=source, external_id=external_id, company="Acme", title=title, location="Braga",
+               url="https://example.com")
+
+
+def test_jobs_of_a_switched_off_source_leave_the_lists_and_come_back_with_portugal(tmp_path, monkeypatch):
+    db = Database(tmp_path / "t.db")
+    for j in (stored("1", "Backend Developer", "itjobs"), stored("2", "Frontend Developer", "itjobs"),
+              stored("3", "Data Engineer", "workable")):
+        db.upsert(j, 50, [], {}, "2026-12-14T09:00:00+00:00")
+    db.update("itjobs:2", status="candidatei")
+    monkeypatch.setattr(countries, "current", "es")
+    assert {j["uid"] for j in db.all_jobs()} == {"itjobs:2", "workable:3"}
+    monkeypatch.setattr(countries, "current", "pt")
+    assert len(db.all_jobs()) == 3
+
+
+@pytest.fixture
+def client_es(tmp_path):
+    config_path = tmp_path / "config.yaml"
+    shutil.copy(ROOT / "config.example.yaml", config_path)
+    config_mod.update({("search", "country"): "es"}, config_path)
+    app = create_app(config_path=config_path, db_path=tmp_path / "test.db",
+                     refresh_kwargs={"fetchers": {}, "client": SimpleNamespace()})
+    return TestClient(app)
+
+
+def test_the_countries_endpoint_says_which_sources_are_off(client_es):
+    data = client_es.get("/api/countries").json()
+    assert data["current"] == "es"
+    assert {"code": "es", "name": "Espanha"} in data["countries"]
+    assert "itjobs" in data["off"] and "workable" not in data["off"]

@@ -29,7 +29,7 @@ from .filters import reason_label
 from .models import Job
 from .text import normalize
 from .refresh import run_refresh, score_new
-from .sources import make_client, source_label
+from .sources import labels_in_use, make_client
 
 STATIC = Path(__file__).parent / "static"
 # The names JobRadar answers to. A site whose domain is pointed at 127.0.0.1 (DNS rebinding)
@@ -669,8 +669,7 @@ def create_app(
     def config_sources() -> set[str] | None:
         """The sources in the config now; None if it can't be read (an invalid config shows its own error)."""
         try:
-            sources = config_mod.load(config_path).get("sources") or {}
-            return {source_label(kind, entry) for kind, entries in sources.items() for entry in entries or []}
+            return labels_in_use(config_mod.load(config_path))
         except Exception:
             return None
 
@@ -705,6 +704,18 @@ def create_app(
         except config_mod.ConfigError as exc:
             raise HTTPException(400, str(exc)) from exc
         return {"ok": True}
+
+    @app.get("/api/countries")
+    def get_countries():
+        """The country of the search, the ones to choose from, and the sources of the config switched off in it."""
+        try:
+            cfg = config_mod.load(config_path)
+        except config_mod.ConfigError as exc:
+            raise HTTPException(400, t("Configuração inválida: {error}", error=exc)) from exc
+        current = countries.code_of(cfg.get("search") or {})
+        off = countries.off_sources(current)
+        return {"current": current, "countries": countries.choices(i18n.language),
+                "off": sorted(kind for kind in cfg.get("sources") or {} if kind in off)}
 
     @app.get("/api/ai")
     def get_ai():

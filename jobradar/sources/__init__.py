@@ -2,7 +2,7 @@
 
 from . import (balancasmarques, bamboohr, breezy, eurotux, factorial, greenhouse, iefp, itjobs, landingjobs, lever, netempregos, randstad, recruitee, sapo, smartrecruiters,
                successfactors, sysmatch, teamtailor, workable, workday, workinbraga, zohorecruit)
-from .. import levels
+from .. import countries, levels
 from .base import SourceSkipped, make_client
 
 FETCHERS = {
@@ -83,6 +83,13 @@ REQUIRED_FIELDS = {
     "workinbraga": [],
     "iefp": [],
 }
+
+
+def labels_in_use(cfg: dict) -> set[str]:
+    """The sources of the config that work in its country (the Portuguese job boards only in Portugal)."""
+    off = countries.off_sources(countries.code_of(cfg.get("search") or {}))
+    return {source_label(kind, entry) for kind, entries in (cfg.get("sources") or {}).items()
+            if kind not in off for entry in entries or []}
 
 
 def with_area(kind: str, entry: dict, search: dict, sources: dict | None = None) -> dict:
