@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from jobradar.filters import evaluate, quick_reject, years_required
+from jobradar.filters import evaluate, location_status, quick_reject, years_required
 from jobradar.models import Job
 from jobradar.scoring import _parse_llm_reply, combine, keyword_score
 
@@ -186,3 +186,39 @@ def test_llm_reply_parsing_and_combine():
     assert _parse_llm_reply('{"score": 150}') == (100, "")
     assert combine(50, None) == 50
     assert combine(50, 100) == 80
+
+
+MADRID = {"country": "es", "locations": ["madrid"], "allow_remote": True}
+BERLIN = {"country": "de", "locations": ["berlin"], "allow_remote": True}
+
+
+def test_a_title_naming_a_city_in_another_country_is_out_of_the_area():
+    assert location_status(job(title="Backend Developer - Berlin", location="Madrid"), MADRID) is False
+    assert location_status(job(title="Backend Developer (Madrid or Berlin)", location="Madrid"), MADRID) is True
+
+
+def test_abroad_a_job_with_no_location_is_decided_by_the_city_in_its_text():
+    assert location_status(job(title="Developer", location="", description="Our office in Paris"), MADRID) is False
+    assert location_status(job(title="Developer", location="", description="Our office in Madrid"), MADRID) is True
+
+
+def test_in_portugal_foreign_cities_change_nothing():
+    braga = {"locations": ["braga"]}
+    assert location_status(job(title="Engineer - Madrid", location="Braga"), braga) is True
+    assert location_status(job(title="Developer", location="", description="Escritório em Paris"), braga) is None
+
+
+def test_remote_jobs_count_in_your_country_or_in_europe():
+    assert location_status(job(title="Developer", location="Spain", work_model="remote"), MADRID) is True
+    assert location_status(job(title="Developer", location="Remote - Europe", work_model="remote"), MADRID) is True
+    assert location_status(job(title="Developer", location="Spain", work_model="remote"), BERLIN) is False
+
+
+def test_remote_europe_now_counts_in_portugal_too():
+    braga = {"locations": ["braga"], "allow_remote": True}
+    assert location_status(job(title="Developer", location="Remote - Europe", work_model="remote"), braga) is True
+
+
+def test_a_short_country_code_is_never_read_in_a_place_name():
+    remote = job(title="Developer", location="Comunidad de Madrid", work_model="remote")
+    assert location_status(remote, BERLIN) is False

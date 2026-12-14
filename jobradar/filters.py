@@ -10,21 +10,15 @@ from __future__ import annotations
 import re
 from datetime import date, timedelta
 
-from . import levels
+from . import countries, levels
 from .i18n import t
 from .models import Job
 from .text import contains_term, matched_terms, normalize
 
 _MULTI_LOCATION = re.compile(r"^\d+\s+(locations|localizacoes|locais)$")
 _REMOTE_WORDS = ["remote", "remoto", "teletrabalho"]
-_PORTUGAL_WORDS = ["portugal", "pt"]
-# Places outside the chosen area: in the title, or in the text when a job has no location field.
-# Main Portuguese cities only: a job naming a smaller town stays "unknown". Whichever of them is
-# in the chosen area counts as in it ("guarda" is left out: in Portuguese it is also a common verb).
-_OTHER_PLACES = ["porto", "lisboa", "lisbon", "braga", "aveiro", "coimbra", "leiria", "setubal", "faro", "viseu",
-                 "evora", "guimaraes", "braganca", "vila real", "viana do castelo", "castelo branco", "covilha",
-                 "santarem", "beja", "portalegre", "funchal", "ponta delgada",
-                 "maia", "matosinhos", "gaia", "oeiras", "sintra", "amadora", "cascais", "almada"]
+# Places outside the chosen area, in the title or in the text when a job has no location field:
+# countries.other_places (the Portuguese cities in Portugal, every city of the table elsewhere).
 # A title that sends the job abroad: "Relocate to Greece", "Work Remotely from Greece", "based in Athens"
 _ELSEWHERE_RE = re.compile(r"\b(?:relocat\w*|based in|work(?:ing)?(?: remotely)? from (?!home\b))")
 
@@ -33,7 +27,7 @@ def _title_elsewhere(title: str, search: dict) -> bool:
     """The title puts the job somewhere else ("Engineer - Lisbon Based"), whatever the location field says."""
     if matched_terms(title, search.get("locations") or []):
         return False  # "Porto or Braga": the area is one of the places
-    return bool(matched_terms(title, _OTHER_PLACES) or _ELSEWHERE_RE.search(title))
+    return bool(matched_terms(title, countries.other_places(countries.code_of(search))) or _ELSEWHERE_RE.search(title))
 
 _YEARS_PATTERNS = [
     # "3+ years of experience", "2-4 years of professional experience", "3 anos de experiência"
@@ -59,14 +53,17 @@ def location_status(job: Job, search: dict) -> bool | None:
         text = normalize(f"{job.title}\n{job.description}")
         if matched_terms(text, search.get("locations") or []):
             return True
-        if matched_terms(text, _OTHER_PLACES):
+        if matched_terms(text, countries.other_places(countries.code_of(search))):
             return False
         return None
     if matched_terms(loc, search.get("locations") or []):
         return True
     if search.get("allow_remote"):
         is_remote = job.work_model == "remote" or bool(matched_terms(loc, _REMOTE_WORDS))
-        if is_remote and (matched_terms(loc, _PORTUGAL_WORDS) or job.source == "itjobs"):
+        code = countries.code_of(search)
+        # ITJobs only has jobs in Portugal: its remote ones come with no location
+        if is_remote and (matched_terms(loc, countries.words(code) + countries.EUROPE_WORDS)
+                          or (job.source == "itjobs" and code == "pt")):
             return True
     return False
 
