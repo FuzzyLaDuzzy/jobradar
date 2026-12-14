@@ -35,6 +35,7 @@ EN = {
     "{field} tem de ser um mapa.": "{field} must be a map.",
     "search.locations não pode estar vazio.": "search.locations can't be empty.",
     "search.levels só aceita {options}.": "search.levels only takes {options}.",
+    "search.country só aceita {options}.": "search.country only takes {options}.",
     "Fonte desconhecida: {kind} (usa {known}).": "Unknown source: {kind} (use {known}).",
     "{entry} precisa de '{field}'.": "{entry} needs '{field}'.",
     "scoring.llm.provider tem de ser {options}.": "scoring.llm.provider must be {options}.",

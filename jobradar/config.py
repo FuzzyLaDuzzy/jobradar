@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from . import i18n, levels
+from . import countries, i18n, levels
 from .i18n import t
 from .scoring import PROVIDERS
 from .sources import FETCHERS, REQUIRED_FIELDS
@@ -60,6 +60,8 @@ def validate(cfg: dict) -> list[str]:
             errors.append(t("search.locations não pode estar vazio."))
         if isinstance(search.get("levels"), list) and levels.unknown(search["levels"]):
             errors.append(t("search.levels só aceita {options}.", options=", ".join(levels.LEVELS)))
+        if "country" in search and countries.code_of(search) not in countries.COUNTRIES:
+            errors.append(t("search.country só aceita {options}.", options=", ".join(countries.COUNTRIES)))
     profile = cfg.get("profile") if isinstance(cfg.get("profile"), dict) else {}
     for key in ("skills", "focus", "education", "projects", "experience"):
         if key in profile and not isinstance(profile[key], list):
@@ -102,6 +104,7 @@ def ensure(path: Path | str = DEFAULT_CONFIG) -> bool:
 def load(path: Path | str = DEFAULT_CONFIG) -> dict:
     cfg = parse(Path(path).read_text(encoding="utf-8"))
     i18n.use(cfg)
+    countries.use(cfg)
     return cfg
 
 
@@ -113,6 +116,7 @@ def save_text(text: str, path: Path | str = DEFAULT_CONFIG) -> dict:
     cfg = parse(text)  # raises ConfigError before touching the file
     Path(path).write_text(text, encoding="utf-8")
     i18n.use(cfg)
+    countries.use(cfg)
     return cfg
 
 

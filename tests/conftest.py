@@ -11,12 +11,15 @@ sys.path.insert(0, str(ROOT))
 
 @pytest.fixture(autouse=True)
 def portuguese():
-    """The language is one global (jobradar.i18n): every test starts and ends in Portuguese."""
-    from jobradar import i18n
+    """The language and the country are globals (jobradar.i18n, jobradar.countries): every test starts and ends
+    in Portuguese, in Portugal."""
+    from jobradar import countries, i18n
 
     i18n.language = "pt"
+    countries.current = "pt"
     yield
     i18n.language = "pt"
+    countries.current = "pt"
 
 
 @pytest.fixture(autouse=True)

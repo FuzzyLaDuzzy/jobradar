@@ -30,6 +30,9 @@ search:
   # place (ITJobs districts, Workday, SuccessFactors) use them too.
   # "primary" places are searched on company sites and give more points; add the English
   # name when there is one (e.g. [lisboa, lisbon]).
+  # Your country: pt, es, fr, de, it, nl, be, ie, at, lu or fi. Outside Portugal the Portuguese job boards
+  # are switched off and the companies on SmartRecruiters are searched in your country.
+  country: pt
   locations_primary: [braga]
   # Every accepted place. Include your district (e.g. lisboa, porto) so ITJobs finds it.
   locations: [braga, guimaraes, famalicao, vila nova de famalicao, lousado, barcelos, vila verde]
