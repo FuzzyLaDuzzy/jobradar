@@ -159,10 +159,15 @@
       <span>{{ t('{n} vagas novas por decidir', { n: triageJobs.length }) }}</span>
       <button class="btn primary" @click="openTriage">⚡ {{ t('Triagem rápida') }}</button>
     </div>
+    <p v-if="weakCount" class="weak-line muted small">
+      {{ showWeak ? (weakCount === 1 ? t('1 vaga com pouco encaixe na lista') : t('{n} vagas com pouco encaixe na lista', { n: weakCount }))
+                  : (weakCount === 1 ? t('1 vaga com pouco encaixe escondida') : t('{n} vagas com pouco encaixe escondidas', { n: weakCount })) }}
+      <button type="button" class="btn ghost" @click="showWeak = !showWeak" :aria-pressed="showWeak">{{ showWeak ? t('Esconder') : t('Mostrar') }}</button>
+    </p>
     <div v-if="tab === 'candidatei' && stats[0].value" class="stats">
       <div v-for="(st, i) in stats" :key="st.label" class="stat" :style="{ '--i': i }"><b><count-up v-if="typeof st.value === 'number'" :value="st.value"></count-up><template v-else>{{ st.value }}</template></b><span>{{ st.label }}</span></div>
     </div>
-    <div v-if="tab !== 'cortadas' && !loading && jobs.length && filtered.length === 0" class="empty">
+    <div v-if="tab !== 'cortadas' && !loading && jobs.length && filtered.length === 0 && !weakCount" class="empty">
       <h2>{{ t('Nenhuma vaga com estes filtros') }}</h2>
       <p>{{ t('Experimenta baixar o encaixe mínimo ou mudar de separador.') }}</p>
     </div>
@@ -201,6 +206,10 @@
           <span class="badge applied" v-if="j.applied_at">{{ t('Candidatei-me a {date}', { date: shortDate(j.applied_at) }) }}</span>
           <button class="badge warn nudge" v-if="waitingDays(j)" @click="followUp(j)" :disabled="j.followupBusy">
             {{ t('Sem resposta há {n} dias: escrever follow-up', { n: waitingDays(j) }) }}
+          </button>
+          <button class="badge warn nudge" v-if="savedDays(j)" :disabled="j.messageBusy"
+                  @click="j.descOpen = true; j.message || generate(j, 'message', j.messageLanguage)">
+            {{ t('Guardada há {n} dias: escrever a candidatura', { n: savedDays(j) }) }}
           </button>
           <span class="badge" v-if="j.flags.reposted" :title="t('A empresa voltou a publicar esta vaga: o estado e as notas passaram para aqui.')">{{ t('Republicada') }}</span>
           <span class="badge warn" v-if="j.applied_twin">{{ twinText(j.applied_twin) }}</span>
@@ -241,6 +250,7 @@
               <button class="btn" @click="practiceJob(j)">{{ t('🎤 Entrevista de treino') }}</button>
               <button class="btn" v-if="canFollow(j)" @click="findCompany(j.company)"
                       :title="t('Procurar o site de carreiras da {company} e receber as vagas dela diretamente', { company: j.company })">{{ t('＋ Seguir empresa') }}</button>
+              <button class="btn" v-if="canHide(j)" @click="hideCompany(j)">{{ t('🚫 Não mostrar esta empresa') }}</button>
             </div>
             <template v-for="kind in ['message', 'followup', 'interview', 'cv']" :key="kind">
               <p class="alert" v-if="j[kind + 'Error']">{{ j[kind + 'Error'] }}</p>
@@ -487,6 +497,7 @@
       </footer>
       <p class="triage-hint muted small">
         <button type="button" class="btn ghost" :disabled="!triage.history.length" @click="undoTriage">↶ {{ t('Desfazer') }} <kbd>Z</kbd></button>
+        <button type="button" class="btn ghost" v-if="canHide(triageJob)" @click="hideCompany(triageJob)">{{ t('🚫 Não mostrar esta empresa') }}</button>
         <span v-if="triageJob">{{ t('No telemóvel, desliza a vaga: para a direita guarda, para a esquerda descarta.') }}</span>
       </p>
     </div>
@@ -776,7 +787,7 @@
   </transition>
 
   <transition name="toast" mode="out-in">
-    <div class="toast" v-if="toast" :key="toast" role="status">{{ toast }}<i class="toast-life" aria-hidden="true"></i></div>
+    <div class="toast" :class="{ acts: toastAction }" v-if="toast" :key="toast" role="status">{{ toast }}<button type="button" v-if="toastAction" @click="undoToast">{{ t('Desfazer') }}</button><i class="toast-life" aria-hidden="true"></i></div>
   </transition>
 </div>
 <script src="/static/vue.global.prod.js"></script>

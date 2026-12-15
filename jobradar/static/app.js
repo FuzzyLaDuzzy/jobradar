@@ -12,6 +12,8 @@ const WELCOME_KEY = "jobradar.welcomed";
 // the Applications tab: applied, and how it went (like APPLIED in jobradar/db.py)
 const APPLIED = ["candidatei", "entrevista", "oferta", "rejeitada"];
 const FOLLOW_UP_DAYS = 7; // an application with no reply for this long gets the follow-up reminder
+const SAVED_DAYS = 3; // a job saved for this long without applying gets a reminder too
+const daysSince = (when) => Math.floor((Date.now() - Date.parse(when)) / 86400000);
 const THEME_KEY = "jobradar.theme"; // "light" or "dark"; none = follow the system (style.css)
 
 function savedTheme() {
@@ -187,6 +189,15 @@ const EN = {
   "Sem resposta": "No reply yet",
   "Taxa de resposta": "Reply rate",
   "Sem resposta há {n} dias: escrever follow-up": "No reply for {n} days: write a follow-up",
+  "Guardada há {n} dias: escrever a candidatura": "Saved {n} days ago: write the application",
+  "1 vaga com pouco encaixe escondida": "1 job with a low score hidden",
+  "{n} vagas com pouco encaixe escondidas": "{n} jobs with a low score hidden",
+  "1 vaga com pouco encaixe na lista": "1 job with a low score in the list",
+  "{n} vagas com pouco encaixe na lista": "{n} jobs with a low score in the list",
+  "Mostrar": "Show",
+  "Esconder": "Hide",
+  "🚫 Não mostrar esta empresa": "🚫 Don't show this company",
+  "As vagas da {company} deixam de aparecer.": "No more jobs from {company}.",
   "✉ Email de seguimento": "✉ Follow-up email",
   "↻ Outro email de seguimento": "↻ Another follow-up email",
   "Email de seguimento": "Follow-up email",
@@ -896,6 +907,8 @@ createApp({
       readingCv: false,
       cvOver: false,
       toast: "",
+      toastAction: null, // the Undo of the message on screen, when it has one
+      showWeak: false, // the new jobs with a low score (below scoring.WEAK), which wait behind a line
       // ⚡ triage: the new jobs one at a time; history: what was decided, for Undo; dx: how far a finger dragged the card
       triage: { open: false, queue: [], index: 0, history: [], dir: "", dx: 0, startX: null },
       // Bliss, the assistant: job is the one the conversation is about ({uid, title}); area is for the first suggestion
@@ -952,12 +965,12 @@ createApp({
       ];
     },
     visible() {
-      return this.jobs.filter((j) => this.showInactive || j.active || APPLIED.includes(j.status));
+      return this.jobs.filter((j) => this.showInactive || j.active || [...APPLIED, "guardada"].includes(j.status));
     },
     counts() {
       const c = { todas: 0, nova: 0, guardada: 0, candidatei: 0, descartada: 0, cortadas: this.cut.length };
       for (const j of this.visible) {
-        c[this.tabOf(j)]++;
+        if (this.showWeak || !(j.weak && j.status === "nova")) c[this.tabOf(j)]++;
         if (!["descartada", "rejeitada"].includes(j.status)) c.todas++;
       }
       return c;
@@ -969,7 +982,14 @@ createApp({
       const times = this.runs.map((r) => r.finished_at).filter(Boolean).sort();
       return times.length ? times[times.length - 1] : null;
     },
+    // how many of the new jobs have a low score. Searching, or a minimum of your own, looks through every job
+    weakCount() {
+      return this.tab === "nova" && !this.query && !this.minScore ? this.matching.filter((j) => j.weak).length : 0;
+    },
     filtered() {
+      return this.weakCount && !this.showWeak ? this.matching.filter((j) => !j.weak) : this.matching;
+    },
+    matching() {
       if (this.tab === "cortadas") return [];
       const q = this.normalize(this.query);
       let list = this.visible.filter((j) => {
@@ -985,6 +1005,7 @@ createApp({
       });
       const byDate = (a, b) => (b.posted_at || b.first_seen || "").localeCompare(a.posted_at || a.first_seen || "");
       list.sort(this.sort === "date" ? byDate : (a, b) => b.score - a.score || byDate(a, b));
+      if (this.tab === "guardada") list.sort((a, b) => b.active - a.active); // the ones that closed go last
       return list;
     },
     cutReasons() {
@@ -1054,7 +1075,8 @@ createApp({
     },
     // the new jobs still to decide on, best first: what the ⚡ triage goes through
     triageJobs() {
-      return this.visible.filter((j) => j.status === "nova" && j.active).sort((a, b) => b.score - a.score);
+      return this.visible.filter((j) => j.status === "nova" && j.active && (this.showWeak || !j.weak))
+        .sort((a, b) => b.score - a.score);
     },
     triageJob() {
       return this.triage.queue[this.triage.index] || null;
@@ -1282,6 +1304,7 @@ createApp({
           body: JSON.stringify({ status: next }),
         });
         job.applied_at = saved.applied_at;
+        job.saved_at = saved.saved_at;
         if (next !== previous) this.cheer(job, next);
       } catch (e) {
         job.status = previous;
@@ -1398,8 +1421,14 @@ createApp({
     // days since you applied with no news (still "Applied"): from FOLLOW_UP_DAYS, the card reminds you
     waitingDays(job) {
       if (job.status !== "candidatei" || !job.applied_at) return 0;
-      const days = Math.floor((Date.now() - new Date(job.applied_at).getTime()) / 86400000);
+      const days = daysSince(job.applied_at);
       return days >= FOLLOW_UP_DAYS ? days : 0;
+    },
+
+    savedDays(job) {
+      if (job.status !== "guardada" || !job.active || !job.saved_at) return 0;
+      const days = daysSince(job.saved_at);
+      return days >= SAVED_DAYS ? days : 0;
     },
 
     followUp(job) {
@@ -1527,6 +1556,39 @@ createApp({
         this.addError = e.message;
       } finally {
         this.readingLink = false;
+      }
+    },
+
+    // the list as the server has it now. The cards that stay keep their own state (drafts, notes being written)
+    async syncJobs() {
+      const now = await this.api("/api/jobs");
+      const uids = new Set(now.map((j) => j.uid));
+      const here = new Set(this.jobs.map((j) => j.uid));
+      this.jobs = [...this.jobs.filter((j) => uids.has(j.uid)), ...now.filter((j) => !here.has(j.uid))];
+      // a job in the triage that left: the next one takes its place
+      this.triage.queue = this.triage.queue.filter((j, i) => i < this.triage.index || uids.has(j.uid));
+    },
+
+    // not on IEFP's jobs: they don't name the company, so it would hide every one of them
+    canHide(job) {
+      return !!job && !!job.company && !this.inApplications(job) && !job.source.startsWith("iefp");
+    },
+
+    // 🚫 one company less: its jobs leave now and stay out of the next searches (the ones saved or applied to stay)
+    async hideCompany(job) {
+      const word = job.company.toLowerCase();
+      const change = (action) => this.api("/api/filters", {
+        method: "POST", body: JSON.stringify({ action, field: "exclude_companies", word }) });
+      try {
+        const { changed } = await change("add");
+        await this.syncJobs();
+        const undo = async () => {
+          await change("remove");
+          await this.syncJobs();
+        };
+        this.showToast(this.t("As vagas da {company} deixam de aparecer.", { company: job.company }), changed ? undo : null);
+      } catch (e) {
+        this.showToast(this.t("Não foi possível mudar o filtro: {error}", { error: e.message }));
       }
     },
 
@@ -1936,7 +1998,7 @@ createApp({
     // the jobs new since `since`, and the applications whose 7 days without a reply ended between `since` and
     // `now` (not every one still waiting: that would show a summary at every opening); null when there's nothing
     blissSummary(since, now, jobs = this.jobs, pages = this.pages) {
-      const fresh = jobs.filter((j) => j.status === "nova" && j.active && Date.parse(j.first_seen) > since)
+      const fresh = jobs.filter((j) => j.status === "nova" && j.active && !j.weak && Date.parse(j.first_seen) > since)
         .sort((a, b) => b.score - a.score);
       const due = (j) => Date.parse(j.applied_at) + FOLLOW_UP_DAYS * 86400000;
       const reached = jobs.filter((j) => j.status === "candidatei" && j.applied_at && due(j) > since && due(j) <= now)
@@ -2325,6 +2387,7 @@ createApp({
           const out = await this.api("/api/filters", { method: "POST", body: JSON.stringify({ action: "add", field: a.field, word }) });
           if (out.changed) added.push(word);
         }
+        if (a.field === "exclude_companies") await this.syncJobs();
         return added.length ? { type: "filters", field: a.field, words: added } : null;
       }
       if (a.type === "write" || a.type === "message") { // "message": an old one, kept on the device
@@ -2356,6 +2419,7 @@ createApp({
           for (const word of u.words) {
             await this.api("/api/filters", { method: "POST", body: JSON.stringify({ action: "remove", field: u.field, word }) });
           }
+          if (u.field === "exclude_companies") await this.syncJobs();
         }
         m.undo = null;
         m.actionState = "undone";
@@ -2544,6 +2608,7 @@ createApp({
       if (window.matchMedia("(max-width: 720px)").matches) this.closeBliss();
       const switching = this.tab !== this.tabOf(job);
       this.tab = this.tabOf(job);
+      if (job.weak && job.status === "nova") this.showWeak = true;
       job.descOpen = true;
       // a new tab animates its list in, and the old tab's copy of the card stays until it has faded out
       setTimeout(() => {
@@ -2553,10 +2618,22 @@ createApp({
       }, switching ? 450 : 0);
     },
 
-    showToast(message) {
+    // undo: what the message's Undo button does; with one, it stays longer
+    showToast(message, undo = null) {
       this.toast = message;
+      this.toastAction = undo;
       clearTimeout(this._toastTimer);
-      this._toastTimer = setTimeout(() => (this.toast = ""), 3500);
+      this._toastTimer = setTimeout(() => (this.toast = ""), undo ? 8000 : 3500);
+    },
+
+    async undoToast() {
+      const undo = this.toastAction;
+      this.toast = "";
+      try {
+        await undo();
+      } catch (e) {
+        this.showToast(this.t("Não deu para anular: {error}", { error: e.message }));
+      }
     },
 
     // a company's own careers site needs no badge on its jobs: "Accenture" under Accenture says nothing new

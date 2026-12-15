@@ -119,3 +119,36 @@ def test_jobs_saved_before_the_date_existed_count_from_the_update(tmp_path):
     assert first and again.get("workable:2")["saved_at"] is None
     again.conn.close()
     assert Database(path).get("workable:1")["saved_at"] == first  # only the first time
+
+
+# --- the page ---
+
+STATIC = ROOT / "jobradar" / "static"
+INDEX = (STATIC / "index.html").read_text(encoding="utf-8")
+APP_JS = (STATIC / "app.js").read_text(encoding="utf-8")
+
+
+def test_the_page_hides_low_scores_behind_a_line():
+    assert 'v-if="weakCount"' in INDEX and "showWeak = !showWeak" in INDEX
+    # searching, or a minimum of your own, looks through every job
+    assert 'this.tab === "nova" && !this.query && !this.minScore' in APP_JS
+    assert "(this.showWeak || !j.weak)" in APP_JS  # the triage goes through the same jobs
+
+
+def test_the_page_can_stop_showing_a_company_and_undo_it():
+    assert INDEX.count("hideCompany(") == 2  # the card and the triage
+    assert 'field: "exclude_companies", word' in APP_JS and "toastAction" in INDEX
+    # IEFP doesn't name the company: excluding "entidade não divulgada" would hide every internship there
+    assert INDEX.count('v-if="canHide(') == 2 and '!job.source.startsWith("iefp")' in APP_JS
+
+
+def test_the_page_keeps_saved_jobs_that_closed_and_reminds_you():
+    assert '[...APPLIED, "guardada"].includes(j.status)' in APP_JS
+    assert 'v-if="savedDays(j)"' in INDEX
+
+
+def test_the_new_texts_are_in_english_too():
+    for text in ("1 vaga com pouco encaixe escondida", "{n} vagas com pouco encaixe escondidas", "Mostrar", "Esconder",
+                 "🚫 Não mostrar esta empresa", "As vagas da {company} deixam de aparecer.",
+                 "Guardada há {n} dias: escrever a candidatura"):
+        assert f'"{text}":' in APP_JS, text

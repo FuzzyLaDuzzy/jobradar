@@ -61,7 +61,10 @@
 
   async function route(method, path, query, body) {
     const key = `${method} ${path}`;
-    if (key === "GET /api/jobs") return json(state.jobs);
+    if (key === "GET /api/jobs") { // an excluded company's jobs leave, unless saved or applied to; weak: a low score
+      const out = (j) => ["nova", "descartada"].includes(j.status) && state.filters.exclude_companies.some((c) => says(norm(j.company), c));
+      return json(state.jobs.filter((j) => !out(j)).map((j) => ({ ...j, weak: j.score < 20 })));
+    }
     if (key === "GET /api/runs") return json(state.runs);
     if (key === "GET /api/health") return json([]);
     if (key === "GET /api/cut") return json(cutJobs());

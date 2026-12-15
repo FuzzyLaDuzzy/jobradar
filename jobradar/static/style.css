@@ -371,6 +371,10 @@ details textarea.ai-text { min-height: 260px; }
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, .18); z-index: 20; overflow: hidden;  /* in and out: .toast-* (motion) */
 }
+.toast button {
+  margin-left: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600;
+  text-decoration: underline; cursor: pointer;
+}
 
 /* the search's progress */
 .progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 18px 0 2px; font-size: 13.5px; }
@@ -401,6 +405,7 @@ details textarea.ai-text { min-height: 260px; }
   background: var(--accent-soft); border: 1px solid var(--accent); border-radius: var(--radius);
   padding: 10px 14px; margin-bottom: 12px; font-size: 14px;
 }
+.weak-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 12px; }
 .sheet.triage { width: min(620px, 100%); overflow: hidden; }
 .sheet.triage:focus { outline: none; }
 .sheet.triage header h2 { flex: 1; }
@@ -601,6 +606,7 @@ details[open] > summary::before { transform: rotate(45deg); }
   position: absolute; left: 0; bottom: 0; width: 100%; height: 3px; background: var(--accent);
   transform-origin: left; animation: life 3.5s linear forwards;
 }
+.toast.acts .toast-life { animation-duration: 8s; }
 @keyframes life { to { transform: scaleX(0); } }
 
 /* while the jobs load: grey cards with light running across them */
