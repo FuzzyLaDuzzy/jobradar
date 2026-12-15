@@ -74,7 +74,7 @@ LinkedIn, Indeed and Glassdoor are left out on purpose (see [Limitations](#limit
 Pick your country on the welcome screen or in 👤 Profile (`search.country` in `config.yaml`: `pt`, `es`, `fr`, `de`, `it`, `nl`, `be`, `ie`, `at`, `lu` or `fi`), then write your area, for example `[madrid]` or `[berlin]`.
 
 - **What works there:** the Workable and SmartRecruiters job searches (every company on them, searched in your area) and the companies you follow on any platform (SmartRecruiters, Lever, Workday, SuccessFactors, Greenhouse, Teamtailor, Recruitee…). Follow the companies of your city with **＋ Follow company**.
-- **What is switched off:** the Portuguese job boards (ITJobs, Landing.jobs, Net-Empregos, Sapo Emprego, Randstad, Sysmatch, Work in Braga, IEFP) and the Portuguese companies' own pages. They aren't read, the sources window says so, and their jobs leave the lists (unless you saved them or applied). They come back if you choose Portugal again.
+- **What is switched off:** the Portuguese job boards (ITJobs, Landing.jobs, Net-Empregos, Sapo Emprego, Randstad, Sysmatch, Work in Braga, IEFP) and the careers pages of Eurotux and Balanças Marques. They aren't read, the sources window says so, and their jobs leave the lists (unless you saved them or applied). They come back if you choose Portugal again.
 - **Remote jobs:** with "also accept fully remote jobs" on, a remote job counts when it names your country or Europe ("Remote - Europe", "EMEA").
 - **Salaries:** a yearly amount is shown per month over 12 payments (14 in Portugal).
 - **Limits:** there are no national job boards for the other countries yet; the interface is in Portuguese or English, and so are the level words ("junior", "internship"); salaries are read in euros only.
