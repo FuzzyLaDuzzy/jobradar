@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/FuzzyLaDuzzy/jobradar/actions/workflows/tests.yml/badge.svg)](https://github.com/FuzzyLaDuzzy/jobradar/actions/workflows/tests.yml)
 
-A local app for anyone looking for a job in Portugal, whatever the job and whatever the level: an internship, a first junior job, a mid-level or senior role, or a lead or manager position. It finds jobs in your area across job boards and company careers sites, keeps the ones that match the job titles and levels you want, scores each one against your profile, and helps you track your applications. It runs on your own computer, in Portuguese or English.
+A local app for anyone looking for a job in Portugal or in another euro country in Europe (Spain, France, Germany, Italy, the Netherlands, Belgium, Ireland, Austria, Luxembourg, Finland), whatever the job and whatever the level: an internship, a first junior job, a mid-level or senior role, or a lead or manager position. It finds jobs in your area across job boards and company careers sites, keeps the ones that match the job titles and levels you want, scores each one against your profile, and helps you track your applications. It runs on your own computer, in Portuguese or English.
 
 **Any job, any level.** In 👤 Profile, pick one or more levels (Internship, Junior, Mid-level, Senior, Lead, or all of them for any level) and the job titles you're after, such as "Backend Engineer", "Data Analyst" or "Product Manager". The filters, the score, the searches and the AI's messages all follow them. The field is yours too: the example settings are for IT, and for another field you change the title words in 👤 Profile and the excluded words in ⚙ Settings (a few sources, such as ITJobs, only list IT jobs).
 
@@ -68,6 +68,17 @@ Out of the box ([`config.example.yaml`](config.example.yaml)) it reads these job
 When the same job shows up on two of them (a company's own page and ITJobs, say), it's one card with a link to each.
 
 LinkedIn, Indeed and Glassdoor are left out on purpose (see [Limitations](#limitations)).
+
+## Outside Portugal
+
+Pick your country on the welcome screen or in 👤 Profile (`search.country` in `config.yaml`: `pt`, `es`, `fr`, `de`, `it`, `nl`, `be`, `ie`, `at`, `lu` or `fi`), then write your area, for example `[madrid]` or `[berlin]`.
+
+- **What works there:** the Workable and SmartRecruiters job searches (every company on them, searched in your area) and the companies you follow on any platform (SmartRecruiters, Lever, Workday, SuccessFactors, Greenhouse, Teamtailor, Recruitee…). Follow the companies of your city with **＋ Follow company**.
+- **What is switched off:** the Portuguese job boards (ITJobs, Landing.jobs, Net-Empregos, Sapo Emprego, Randstad, Sysmatch, Work in Braga, IEFP) and the Portuguese companies' own pages. They aren't read, the sources window says so, and their jobs leave the lists (unless you saved them or applied). They come back if you choose Portugal again.
+- **Remote jobs:** with "also accept fully remote jobs" on, a remote job counts when it names your country or Europe ("Remote - Europe", "EMEA").
+- **Salaries:** a yearly amount is shown per month over 12 payments (14 in Portugal).
+- **Limits:** there are no national job boards for the other countries yet; the interface is in Portuguese or English, and so are the level words ("junior", "internship"); salaries are read in euros only.
+- **An older `config.yaml`:** if your SmartRecruiters companies have `country: pt`, delete those lines, or they keep being searched in Portugal.
 
 ## What it does
 
@@ -311,7 +322,7 @@ tests/              pytest
 ## Limitations
 
 - **LinkedIn, Indeed and Glassdoor are left out on purpose:** they block automated access and their terms forbid scraping. Use their own job alerts, and add the jobs you like with **+ Add job**.
-- The sources are Portuguese, so JobRadar is made for jobs in Portugal.
+- Most job boards are Portuguese: in another country only the Workable and SmartRecruiters searches and the companies you follow are read (see [Outside Portugal](#outside-portugal)).
 - JobRadar only reads what each site allows in its `robots.txt` and never gets around bot protection. Some sites (for example IEFP) can't be read for that reason.
 - The Workday endpoint is the one its careers pages use, but it has no official documentation and may change.
 - If a source fails (network, an API change), the others carry on: the sources line at the top shows ⚠, and the error is in the sources window.

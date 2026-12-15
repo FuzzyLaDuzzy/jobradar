@@ -36,7 +36,7 @@ search:
   locations_primary: [braga]
   # Every accepted place. Include your district (e.g. lisboa, porto) so ITJobs finds it.
   locations: [braga, guimaraes, famalicao, vila nova de famalicao, lousado, barcelos, vila verde]
-  allow_remote: false         # true = also accept 100% remote jobs in Portugal
+  allow_remote: false         # true = also accept 100% remote jobs in your country or anywhere in Europe
 
   # Kind of job: the title must contain at least one of these words. Empty list = any job.
   # This example is for IT; for another area, write that area's job titles.
