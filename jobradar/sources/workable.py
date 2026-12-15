@@ -25,8 +25,9 @@ def to_job(item: dict) -> Job:
         external_id=item["id"],
         company=company.get("title") or "",
         title=item.get("title") or "",
-        # a remote job often has no city, only the country ("Spain"): the area filter reads it
-        location=place.get("city") or place.get("countryName") or "",
+        # a remote job often has no city, only the country ("Spain"): the area filter reads it. An on-site
+        # job without a city keeps none, and its text decides (filters.location_status)
+        location=place.get("city") or (place.get("countryName") if item.get("workplace") == "remote" else "") or "",
         url=item.get("url") or "",
         posted_at=(item.get("created") or "")[:10] or None,
         description=strip_html("".join(s for s in sections if s)),

@@ -757,3 +757,11 @@ def test_workable_remote_job_without_a_city_keeps_the_country():
     job = workable.to_job(item)
     assert job.location == "Spain"
     assert job.work_model == "remote"
+
+
+def test_workable_job_on_site_without_a_city_keeps_no_location():
+    # only a remote job takes the country as its place: an on-site one is still judged by its text
+    item = {"id": "D4E5F6", "title": "Backend Developer", "company": {"title": "Acme"}, "workplace": "hybrid",
+            "location": {"city": "", "countryName": "Portugal"}, "url": "https://jobs.workable.com/view/D4E5F6",
+            "created": "2026-12-10T09:00:00.000Z", "description": "<p>Office in Braga</p>"}
+    assert workable.to_job(item).location == ""

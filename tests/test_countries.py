@@ -153,3 +153,17 @@ def test_the_sources_window_says_which_sources_are_off():
 def test_bliss_applies_and_shows_the_country():
     assert '["positions", "locations", "roles", "levels", "allow_remote", "country"]' in APP_JS
     assert "País: {value}" in APP_JS
+
+
+def test_the_welcome_screen_waits_for_the_country_and_never_leaves_it_behind():
+    assert 'Promise.all([this.api("/api/keys"), ready])' in APP_JS  # the country is known before it is shown
+    assert "if (this.welcomeCountry !== this.country) this.openProfile();" in APP_JS  # saved only there
+
+
+def test_a_country_from_the_cv_without_a_city_empties_the_zone():
+    assert "if (this.profile.country !== before && !(profile.locations || []).length) this.profile.locations = [];" in APP_JS
+
+
+def test_saving_the_settings_reloads_the_country():
+    start = APP_JS.index("async saveConfig()")
+    assert "this.loadCountries()" in APP_JS[start:APP_JS.index("\n    },", start)]

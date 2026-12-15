@@ -1582,9 +1582,10 @@ createApp({
     },
 
     // First run: no key set and the welcome screen never closed on this browser.
-    async checkWelcome() {
+    // ready: the country, still being read (the welcome screen shows it and leaves out ITJobs abroad)
+    async checkWelcome(ready = Promise.resolve()) {
       try {
-        this.keyStatus = await this.api("/api/keys");
+        [this.keyStatus] = await Promise.all([this.api("/api/keys"), ready]);
       } catch {
         return;
       }
@@ -1744,9 +1745,12 @@ createApp({
           body: JSON.stringify({ pdf: await fileAsBase64(file) }),
         });
         // what the CV says replaces the fields; what it doesn't say (zone, level...) stays
+        const before = this.profile.country;
         for (const [key, value] of Object.entries(profile)) {
           if (value && value.length) this.profile[key] = value;
         }
+        // like a country changed by hand: the old zone isn't in the new country
+        if (this.profile.country !== before && !(profile.locations || []).length) this.profile.locations = [];
         if (this.profileExample) this.profile.facts = ""; // the example's placeholder facts
         this.showToast(this.t("CV lido: revê os campos e carrega em Guardar perfil."));
       } catch (e) {
@@ -1802,7 +1806,13 @@ createApp({
       } catch {
         /* the welcome screen will show again next time */
       }
-      if (this.firstRun) this.offerProfile(); // first run: keys, then the profile
+      if (!this.firstRun) return;
+      // first run: keys, then the profile. A country picked here is only saved there, with its zone
+      if (this.welcomeCountry !== this.country) this.openProfile();
+      else {
+        this.welcomeCountry = "";
+        this.offerProfile();
+      }
     },
 
     async saveKeys() {
@@ -1860,6 +1870,7 @@ createApp({
         await this.api("/api/config", { method: "PUT", body: JSON.stringify({ yaml: this.configText }) });
         this.settingsOpen = false;
         await this.loadLanguage(); // the language may have been changed in the file
+        this.loadCountries(); // and the country
         this.showToast(this.t("Definições guardadas"));
       } catch (e) {
         this.configError = e.message;
@@ -2610,7 +2621,7 @@ createApp({
   mounted() {
     this.loadLanguage();
     this.load();
-    this.loadCountries();
+    const countries = this.loadCountries();
     try {
       this.pagesSeen = Date.parse(localStorage.getItem(PAGES_SEEN_KEY) || "") || 0;
     } catch {
@@ -2638,7 +2649,7 @@ createApp({
     if (location.hash.startsWith("#add=")) this.addFromHash();
     else if (location.hash === "#mercado") this.openMarket();
     else if (location.hash === "#perfil") this.openProfile();
-    else this.checkWelcome();
+    else this.checkWelcome(countries);
   },
 })
   .component("chip-list", ChipList)
