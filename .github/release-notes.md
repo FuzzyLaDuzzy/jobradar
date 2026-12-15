@@ -1,19 +1,21 @@
-JobRadar finds jobs in Portugal on many sites at once, for any job title and any level (internship, junior, mid-level, senior or lead), and scores each one against your profile.
+JobRadar finds jobs in Portugal or in another euro country, on many sites at once, for any job title and any level (internship, junior, mid-level, senior or lead), and scores each one against your profile.
 
 **▶ [Try it in your browser](https://fuzzyladuzzy.github.io/porfolio/jobradar-demo/)**: the real interface with made-up jobs, nothing to install and nothing leaves the page.
 
 **New in this version**
-- **Practice interviews with Bliss**: 🎤 on any job (or ask Bliss) gives you five questions an interviewer would ask for that job, one at a time, read aloud when the voice is on. Answer by typing or by talking, and each answer gets a score from 1 to 5, what went well, what was missing and a stronger answer built only from your profile's facts. At the end, your average.
-- **Save to JobRadar from any site**: + Add job has a 📌 button to drag to your bookmarks bar. On a job's page (LinkedIn, Indeed, a company's site), click it and the job opens in + Add job, filled in, for you to check. It is saved only when you press Add.
-- **Bliss does what you ask**: "add Docker to my skills", "I applied to this one", "watch acme.pt/careers", "stop showing me Randstad". With ⚡ on, what you ask for happens at once with **Undo**; what Bliss only suggests waits for **Confirm**. 🔊 starts reading within about a second, and the 🔊 at the top reads every answer on its own.
-- **Motion across the whole interface**: cards come in one after another, scores and counts roll up, a saved or discarded job leaves the way you sent it. Off when your system asks for reduced motion.
-- **Fixed**: a title that offers two levels ("Consultant / Senior Consultant") is no longer cut as senior.
-- **Fixed**: a new posting with the same company and title as one you applied to says so, with the date and how it went.
-- **Fixed**: a source that never had jobs is a note in the sources window, not a warning.
-- **Fixed**: Deloitte titles show "&" instead of `&amp;`; a watched page that can't be read says why (503, 403, a timeout, a browser check); a busy Gemini leaves the scoring for the next search instead of an error.
+- **Outside Portugal**: pick your country on the welcome screen or in 👤 Profile: Spain, France, Germany, Italy, the Netherlands, Belgium, Ireland, Austria, Luxembourg or Finland. Then write your area (Madrid, Berlin…).
+  - The Workable and SmartRecruiters job searches look in your area, and the companies you follow (SmartRecruiters, Lever, Workday, Greenhouse, Teamtailor…) are read there too.
+  - The Portuguese job boards switch off on their own, and the sources window says which. Their jobs leave the lists, except the ones you saved or applied to, and all of it comes back if you choose Portugal again.
+  - Remote jobs count when they name your country or Europe, and a yearly salary is shown per month over 12 payments (14 in Portugal).
+  - Bliss and reading your CV can set the country too.
+  - The interface is in Portuguese or English, so write your job title words in your own language in 👤 Profile ("desarrollador", "Entwickler"…). See [Outside Portugal](https://github.com/FuzzyLaDuzzy/jobradar#outside-portugal).
+- **"Remote - Europe" counts as remote**: with "also accept fully remote jobs" on, a job open to anywhere in Europe (or EMEA) now comes in, in Portugal too.
+- **Fixed**: a remote job on Workable with no city keeps its country, instead of an empty place.
 
-**From 1.7**
-- **Factorial careers sites**: JobRadar reads companies that publish their jobs on Factorial (`<company>.factorialhr.pt`), such as Peek Health, and **Follow company** looks for companies there too.
+**From 1.8**
+- **Practice interviews with Bliss**: 🎤 on any job gives you five questions for that job, then a score from 1 to 5 for each answer, with a stronger answer built from your profile.
+- **Save to JobRadar from any site**: a 📌 bookmark that sends the job you're looking at to + Add job.
+- **Bliss does what you ask**, with Undo, and reads its answers aloud.
 
 **Android**: download `JobRadar-…-android.apk` below and open it.
 
