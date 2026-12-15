@@ -350,6 +350,7 @@
         <p class="muted small">{{ t('Se for normal (a fonte não tem vagas na tua zona), podes tirá-la das fontes no ⚙.') }}</p>
       </div>
       <p class="muted small" v-for="h in health.filter((h) => h.kind === 'never')" :key="h.source">{{ healthText(h) }}</p>
+      <p class="muted small" v-if="offSources.length">{{ t('Só para Portugal: desligadas enquanto o país for {country} ({sources}).', { country: countryName(country), sources: offSources.map((k) => sourceName(k)).join(', ') }) }}</p>
       <ul class="source-list">
         <li v-for="(r, i) in sourceGroups.top" :key="r.source" :class="[r.status, { broken: brokenSources.has(r.source) }]" :style="{ '--i': Math.min(i, 20) }">
           <span class="dot"></span>
@@ -544,6 +545,10 @@
                 :aria-pressed="profile.levels.includes(l.id) ? 'true' : 'false'" @click="toggleLevel(l.id)">{{ t(l.name) }}</button>
       </div>
       <p class="muted small">{{ t('Escolhe um ou mais. Nenhum ou todos = qualquer nível.') }}</p>
+      <label class="field"><span>{{ t('País') }}</span>
+        <select v-model="profile.country" @change="profile.locations = []">
+          <option v-for="c in countryList" :key="c.code" :value="c.code">{{ c.name }}</option>
+        </select></label>
       <div class="field"><span>{{ t('Zona (a primeira é a principal)') }}</span>
         <chip-list v-model="profile.locations" :label="t('Zona (a primeira é a principal)')" :placeholder="t('Escreve e carrega em Enter')" :remove-label="t('Remover')"></chip-list></div>
       <label class="check"><input type="checkbox" v-model="profile.allow_remote"> {{ t('aceitar também vagas 100% remotas') }}</label>
@@ -605,6 +610,10 @@
         <button type="button" class="btn icon" @click="closeKeys" :aria-label="t('Fechar')">✕</button>
       </header>
       <template v-if="firstRun">
+        <label class="choice"><span class="small">País / Country</span>
+          <select v-model="welcomeCountry" @change="pickCountry">
+            <option v-for="c in countryList" :key="c.code" :value="c.code">{{ c.name }}</option>
+          </select></label>
         <div class="choice" role="group" aria-label="Língua / Language">
           <span class="small">Língua / Language</span>
           <button type="button" class="btn" :class="{ on: lang === 'pt' }" lang="pt" @click="changeLanguage('pt')">Português</button>

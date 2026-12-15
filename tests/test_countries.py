@@ -129,3 +129,27 @@ def test_the_countries_endpoint_says_which_sources_are_off(client_es):
     assert data["current"] == "es"
     assert {"code": "es", "name": "Espanha"} in data["countries"]
     assert "itjobs" in data["off"] and "workable" not in data["off"]
+
+
+STATIC = ROOT / "jobradar" / "static"
+INDEX = (STATIC / "index.html").read_text(encoding="utf-8")
+APP_JS = (STATIC / "app.js").read_text(encoding="utf-8")
+
+
+def test_the_profile_has_a_country_that_empties_the_zone_when_changed_by_hand():
+    assert 'v-model="profile.country"' in INDEX
+    assert '@change="profile.locations = []"' in INDEX   # @change, not a watcher: the CV sets both at once
+
+
+def test_the_welcome_screen_starts_with_the_country_and_hides_itjobs_abroad():
+    assert 'v-model="welcomeCountry"' in INDEX
+    assert 'g.key !== "ITJOBS_API_KEY"' in APP_JS
+
+
+def test_the_sources_window_says_which_sources_are_off():
+    assert "Só para Portugal: desligadas enquanto o país for {country} ({sources})." in INDEX
+
+
+def test_bliss_applies_and_shows_the_country():
+    assert '["positions", "locations", "roles", "levels", "allow_remote", "country"]' in APP_JS
+    assert "País: {value}" in APP_JS

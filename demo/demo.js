@@ -104,6 +104,10 @@
       return json({ current: state.ai });
     }
     if (key === "GET /api/language") return json({ language: state.language });
+    // the demo searches in Portugal: the country can't be changed here (the profile isn't saved either)
+    if (key === "GET /api/countries") {
+      return json({ current: "pt", off: [], countries: [{ code: "pt", name: "Portugal" }, { code: "es", name: L("Espanha", "Spain") }] });
+    }
     if (key === "PUT /api/language") {
       if (!["pt", "en"].includes(body.language)) return fail(400, "language: pt / en");
       state.language = body.language;

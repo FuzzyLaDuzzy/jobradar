@@ -118,7 +118,7 @@
       focus: ["backend", "data engineering", "ai"], education: ["MSc Informatics Engineering, University of Minho (2026)"],
       projects: ["JobRadar-like job finder (Python, FastAPI, Vue)"], experience: ["Data intern, 3 months (SQL, Airflow)"],
       positions: ["software", "developer", "backend", "data", "python"], locations: ["braga", "guimaraes", "barcelos", "famalicao"],
-      allow_remote: false, roles: ["Backend Engineer", "Data Engineer"], levels: ["internship", "junior"],
+      allow_remote: false, country: "pt", roles: ["Backend Engineer", "Data Engineer"], levels: ["internship", "junior"],
     },
     market: { jobs: 16, skills: [
       ["Python", 9, true], ["SQL", 8, true], ["Docker", 5, true], ["Kubernetes", 4, false], ["TypeScript", 4, true],

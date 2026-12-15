@@ -505,6 +505,9 @@ const EN = {
   "Níveis": "Levels",
   "sem mudanças": "no changes",
   "Remoto: {value}": "Remote: {value}",
+  "País": "Country",
+  "País: {value}": "Country: {value}",
+  "Só para Portugal: desligadas enquanto o país for {country} ({sources}).": "Portugal only: switched off while the country is {country} ({sources}).",
   "sim": "yes",
   "não": "no",
   "Procura atualizada.": "Search updated.",
@@ -868,7 +871,10 @@ createApp({
       addError: "",
       adding: false,
       readingLink: false,
-      keyGuides: KEY_GUIDES,
+      countryList: [], // the countries to choose from, in the app's language (/api/countries)
+      country: "pt",
+      offSources: [], // the config's sources switched off in the country (Portugal's job boards)
+      welcomeCountry: "", // picked on the welcome screen: saved with the new zone, in the 👤 Profile
       keyStatus: {},
       keysOpen: false,
       firstRun: false,
@@ -907,6 +913,10 @@ createApp({
   },
 
   computed: {
+    // ITJobs only has jobs in Portugal: its key isn't asked for in another country
+    keyGuides() {
+      return KEY_GUIDES.filter((g) => g.key !== "ITJOBS_API_KEY" || (this.welcomeCountry || this.country) === "pt");
+    },
     // a window is open: Bliss's button steps aside
     anyModal() {
       return this.sourcesOpen || this.settingsOpen || this.addOpen || this.keysOpen || this.follow.open ||
@@ -1129,6 +1139,7 @@ createApp({
     async changeLanguage(language) {
       try {
         const chosen = (await this.api("/api/language", { method: "PUT", body: JSON.stringify({ language }) })).language;
+        this.loadCountries(); // their names, in the new language
         // the words cross-fade into the other language, where the browser can (View Transitions)
         if (document.startViewTransition && !motionOff()) {
           document.startViewTransition(async () => {
@@ -1548,6 +1559,28 @@ createApp({
       }
     },
 
+    // The country of the search and the sources it switches off. A new country changes the lists too.
+    async loadCountries() {
+      try {
+        const data = await this.api("/api/countries");
+        const known = this.countryList.length > 0;
+        const before = this.country;
+        [this.countryList, this.country, this.offSources] = [data.countries, data.current, data.off];
+        if (known && before !== data.current) this.load();
+      } catch {
+        /* an invalid config shows its own error */
+      }
+    },
+
+    countryName(code) {
+      return (this.countryList.find((c) => c.code === code) || { name: code }).name;
+    },
+
+    // Welcome screen: outside Portugal the app starts in English (the user can still switch back)
+    pickCountry() {
+      if (this.welcomeCountry !== "pt" && this.lang !== "en") this.changeLanguage("en");
+    },
+
     // First run: no key set and the welcome screen never closed on this browser.
     async checkWelcome() {
       try {
@@ -1676,6 +1709,11 @@ createApp({
         return;
       }
       this.profile = data.profile;
+      // the country picked on the welcome screen, with an empty zone to fill in (saved together)
+      if (this.welcomeCountry && this.welcomeCountry !== this.profile.country) {
+        this.profile.country = this.welcomeCountry;
+        this.profile.locations = [];
+      }
       this.profileExample = data.example;
       this.profileAi = data.ai;
       this.profileOpen = true;
@@ -1683,6 +1721,7 @@ createApp({
 
     closeProfile() {
       this.profileOpen = false;
+      this.welcomeCountry = ""; // saved with the profile, or left as it was
       try {
         localStorage.setItem(PROFILE_SEEN_KEY, "1");
       } catch {
@@ -1738,6 +1777,7 @@ createApp({
         const data = await this.api("/api/profile", { method: "PUT", body: JSON.stringify(body) });
         this.profileExample = data.example;
         this.closeProfile();
+        this.loadCountries();
         this.showToast(this.t("Perfil guardado. As pontuações novas aparecem na próxima procura."));
       } catch (e) {
         this.profileError = this.t("Não foi possível guardar o perfil: {error}", { error: e.message });
@@ -1749,6 +1789,7 @@ createApp({
     openKeys(firstRun = false) {
       this.settingsOpen = false;
       this.firstRun = firstRun;
+      if (firstRun) this.welcomeCountry = this.country;
       this.newKeys = EMPTY_KEYS();
       this.keysError = "";
       this.keysOpen = true;
@@ -2183,6 +2224,7 @@ createApp({
         lines.push(`${names[key]}: ${changes.join(", ") || this.t("sem mudanças")}`);
       }
       if ("allow_remote" in a) lines.push(this.t("Remoto: {value}", { value: a.allow_remote ? this.t("sim") : this.t("não") }));
+      if ("country" in a) lines.push(this.t("País: {value}", { value: this.countryName(a.country) }));
       return lines.join("\n");
     },
 
@@ -2229,7 +2271,7 @@ createApp({
         const { profile } = await this.api("/api/profile");
         const before = JSON.parse(JSON.stringify(profile));
         if (a.type === "search") {
-          for (const key of ["positions", "locations", "roles", "levels", "allow_remote"]) if (key in a) profile[key] = a[key];
+          for (const key of ["positions", "locations", "roles", "levels", "allow_remote", "country"]) if (key in a) profile[key] = a[key];
         } else {
           const same = (x, y) => x.toLowerCase() === y.toLowerCase();
           const gone = (s) => (a.remove || []).some((r) => same(r, s));
@@ -2238,6 +2280,7 @@ createApp({
         }
         await this.api("/api/profile", { method: "PUT", body: JSON.stringify(profile) });
         if (a.type === "search") {
+          this.loadCountries();
           this.bliss.messages.push({ role: "bliss", text: this.t("Procura atualizada."), local: true,
             action: { type: "refresh" }, actionState: "pending" });
         }
@@ -2294,6 +2337,7 @@ createApp({
           if (job) job.notes = saved.notes;
         } else if (u.type === "profile") {
           await this.api("/api/profile", { method: "PUT", body: JSON.stringify(u.profile) });
+          this.loadCountries();
         } else if (u.type === "unwatch") {
           await this.api(`/api/pages?url=${encodeURIComponent(u.url)}`, { method: "DELETE" });
           this.pages = this.pages.filter((p) => p.url !== u.url);
@@ -2566,6 +2610,7 @@ createApp({
   mounted() {
     this.loadLanguage();
     this.load();
+    this.loadCountries();
     try {
       this.pagesSeen = Date.parse(localStorage.getItem(PAGES_SEEN_KEY) || "") || 0;
     } catch {
