@@ -60,7 +60,7 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
     if level:
         lines.append(level)
 
-    jobs = db.all_jobs()
+    jobs = db.all_jobs(cfg.get("search"))
     lines.append("\n# Estados")
     lines += [f"{s}: {sum(j['status'] == s for j in jobs)}" for s in STATUSES]
 

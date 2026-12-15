@@ -85,6 +85,11 @@ def _salary(job: dict) -> dict | None:
     return salary.of_job(job, countries.salary_months(countries.current))
 
 
+def _card(job: dict) -> dict:
+    """A job as the page shows it. weak: a low score, so as a new job it waits behind a line."""
+    return {**job, "salary": _salary(job), "weak": job["score"] < scoring.WEAK}
+
+
 def _cell(value) -> str:
     """A spreadsheet cell: text that starts like a formula (=, +, -, @, or a tab or return before one) could run
     in Excel, so it gets a quote in front and stays text."""
@@ -312,10 +317,11 @@ def create_app(
 
     @app.get("/api/jobs")
     def list_jobs():
-        jobs = db.all_jobs()
-        for job in jobs:
-            job["salary"] = _salary(job)
-        return jobs
+        try:
+            search = config_mod.load(config_path).get("search")
+        except config_mod.ConfigError:
+            search = None
+        return [_card(job) for job in db.all_jobs(search)]
 
     @app.get("/api/pages")
     def watched_pages():
@@ -492,7 +498,7 @@ def create_app(
             cfg = config_mod.load(config_path)  # the profile says which skills you have
         except config_mod.ConfigError as exc:
             raise HTTPException(400, t("Configuração inválida: {error}", error=exc)) from exc
-        return skills.market(db.all_jobs(), cfg.get("profile") or {})
+        return skills.market(db.all_jobs(cfg.get("search")), cfg.get("profile") or {})
 
     @app.get("/api/profile")
     def get_profile():
@@ -578,10 +584,7 @@ def create_app(
         answer = with_ai(lambda cfg: bliss.reply([m.model_dump() for m in body.messages], db, cfg, llm_client,
                                                  body.job, config_sources(), body.auto))
         jobs = {j["uid"]: j for j in db.all_jobs()}
-        shown = [jobs[uid] for uid in answer["jobs"] if uid in jobs]
-        for job in shown:
-            job["salary"] = _salary(job)
-        return {**answer, "jobs": shown}
+        return {**answer, "jobs": [_card(jobs[uid]) for uid in answer["jobs"] if uid in jobs]}
 
     def voice_key() -> None:
         if not os.environ.get("GEMINI_API_KEY"):

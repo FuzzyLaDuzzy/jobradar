@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import countries
+from .filters import excluded_company
 from .models import Job
 from .text import company_key, normalize
 
@@ -151,6 +152,10 @@ CREATE TABLE IF NOT EXISTS runs (
 """
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 class Database:
     def __init__(self, path: Path | str = "jobradar.db"):
         self.path = str(path)
@@ -159,9 +164,11 @@ class Database:
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
         columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(jobs)")}
-        for name, kind in (("matches", "INTEGER DEFAULT 1"), ("logo", "TEXT"), ("applied_at", "TEXT")):
+        for name, kind in (("matches", "INTEGER DEFAULT 1"), ("logo", "TEXT"), ("applied_at", "TEXT"), ("saved_at", "TEXT")):
             if name not in columns:  # databases created by older versions
                 self.conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {kind}")
+                if name == "saved_at":  # the real date is unknown: the ones saved by then count from now
+                    self.conn.execute("UPDATE jobs SET saved_at = ? WHERE status = 'guardada'", (_now(),))
         self.conn.commit()
 
     # --- jobs -------------------------------------------------------------
@@ -217,7 +224,7 @@ class Database:
             return 0
         with self._lock:
             old = [dict(r) for r in self.conn.execute(
-                "SELECT uid, company, title, location, status, notes, applied_at FROM jobs "
+                "SELECT uid, company, title, location, status, notes, applied_at, saved_at FROM jobs "
                 "WHERE source = ? AND active = 0 AND (status != 'nova' OR notes != '') ORDER BY last_seen DESC",
                 (source,))]
             moved = 0
@@ -229,11 +236,12 @@ class Database:
                     continue
                 old.remove(match)
                 flags = json.loads(new["flags"] or "{}") | {"reposted": True}
-                self.conn.execute("UPDATE jobs SET status = ?, notes = ?, applied_at = ?, flags = ? WHERE uid = ?",
-                                  (match["status"], match["notes"], match["applied_at"], json.dumps(flags), uid))
+                self.conn.execute("UPDATE jobs SET status = ?, notes = ?, applied_at = ?, saved_at = ?, flags = ? "
+                                  "WHERE uid = ?", (match["status"], match["notes"], match["applied_at"],
+                                                    match["saved_at"], json.dumps(flags), uid))
                 # the old copy is closed and out of the list: everything you had on it is on the new one now
-                self.conn.execute("UPDATE jobs SET status = 'nova', notes = '', applied_at = NULL, matches = 0 "
-                                  "WHERE uid = ?", (match["uid"],))
+                self.conn.execute("UPDATE jobs SET status = 'nova', notes = '', applied_at = NULL, saved_at = NULL, "
+                                  "matches = 0 WHERE uid = ?", (match["uid"],))
                 moved += 1
             self.conn.commit()
         return moved
@@ -274,11 +282,11 @@ class Database:
             )
             self.conn.commit()
 
-    def new_since(self, since: str) -> list[dict]:
+    def new_since(self, since: str, min_score: int = 0) -> list[dict]:
         """Jobs first seen at or after `since` (a refresh's start) that pass the filters, best first."""
         rows = self.conn.execute(
-            "SELECT * FROM jobs WHERE first_seen >= ? AND matches = 1 AND active = 1 ORDER BY score DESC",
-            (since,),
+            "SELECT * FROM jobs WHERE first_seen >= ? AND score >= ? AND matches = 1 AND active = 1 ORDER BY score DESC",
+            (since, min_score),
         ).fetchall()
         return merge_duplicates([_row_to_dict(r) for r in rows])
 
@@ -296,10 +304,13 @@ class Database:
             if status is not None:
                 self.conn.execute("UPDATE jobs SET status = ? WHERE uid = ?", (status, uid))
             if status in APPLIED:  # the first click is the date you applied; interview, offer... keep it
-                now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                self.conn.execute("UPDATE jobs SET applied_at = COALESCE(applied_at, ?) WHERE uid = ?", (now, uid))
+                self.conn.execute("UPDATE jobs SET applied_at = COALESCE(applied_at, ?) WHERE uid = ?", (_now(), uid))
             elif status in ("nova", "guardada"):  # un-applied; a later rejection (descartada) keeps the date
                 self.conn.execute("UPDATE jobs SET applied_at = NULL WHERE uid = ?", (uid,))
+            if status == "guardada":
+                self.conn.execute("UPDATE jobs SET saved_at = COALESCE(saved_at, ?) WHERE uid = ?", (_now(), uid))
+            elif status == "nova":
+                self.conn.execute("UPDATE jobs SET saved_at = NULL WHERE uid = ?", (uid,))
             if notes is not None:
                 self.conn.execute("UPDATE jobs SET notes = ? WHERE uid = ?", (notes, uid))
             self.conn.commit()
@@ -334,12 +345,14 @@ class Database:
         ).fetchall()
         return [_row_to_dict(r) for r in rows]
 
-    def all_jobs(self) -> list[dict]:
+    def all_jobs(self, search: dict | None = None) -> list[dict]:
         """The jobs to list. A Portuguese job board's ones leave the lists in another country (the source is
-        switched off there) unless saved or applied to, and come back with Portugal: nothing changes in the base."""
+        switched off there) unless saved or applied to, and come back with Portugal: nothing changes in the base.
+        The same for the companies excluded in `search` (the config's): they leave without waiting for a search."""
         off = countries.off_sources(countries.current)
-        return merge_duplicates([j for j in self._listed()
-                                 if j["source"].split(":")[0] not in off or j["status"] in _TRACKED])
+        names = (search or {}).get("exclude_companies") or []
+        return merge_duplicates([j for j in self._listed() if j["status"] in _TRACKED or (
+            j["source"].split(":")[0] not in off and not excluded_company(j["company"], names))])
 
     def copies(self, uid: str) -> list[str]:
         """The other copies of a job on other sites (see duplicate_key), so a status or note reaches all."""

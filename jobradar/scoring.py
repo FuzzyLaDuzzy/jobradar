@@ -213,6 +213,11 @@ def llm_score(job: Job, cfg: dict, client=None, examples: dict | None = None) ->
     return _parse_llm_reply(reply)
 
 
+# Below this a new job waits behind a line in the New tab. Measured on the author's 55 jobs applied to or saved:
+# 20 would have hidden 5 of them, 30 would have hidden 12.
+WEAK = 20
+
+
 def combine(kw: int, llm: int | None) -> int:
     if llm is None:
         return kw

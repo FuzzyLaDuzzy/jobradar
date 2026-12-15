@@ -81,11 +81,15 @@ def _one_of_two_levels(title: str, words: list[str]) -> str:
     return _SLASH_RE.sub(keep_the_other, title)
 
 
+def excluded_company(company: str, names: list[str]) -> str | None:
+    """The name in exclude_companies that this company has, as whole words: "side" isn't "Riverside"."""
+    return next(iter(matched_terms(normalize(company), names)), None)
+
+
 def quick_reject(job: Job, search: dict) -> str | None:
-    company = normalize(job.company)
-    for name in search.get("exclude_companies") or []:
-        if normalize(name) and normalize(name) in company:
-            return f"empresa excluída ({name})"
+    name = excluded_company(job.company, search.get("exclude_companies") or [])
+    if name:
+        return f"empresa excluída ({name})"
     title = normalize(job.title)
     roles = search.get("roles") or []
     # the words of a role you're after ("Product Manager", "Tech Lead") don't count as a level
