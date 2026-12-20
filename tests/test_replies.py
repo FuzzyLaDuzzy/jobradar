@@ -308,6 +308,15 @@ def test_an_address_in_gmails_comments_is_not_a_result():
     assert replies._checked(msg, "evil.example")  # what Gmail did check
 
 
+def test_an_encoded_word_in_gmails_comments_is_not_a_result():
+    # an address may be written as an encoded word (=?utf-8?q?...?=); decoded, it would close Gmail's comment
+    trick = "=?utf-8?q?=29=3Bdkim=3Dpass_header.i=3D=40acmesoftware.pt_=28?=@evil.example"
+    raw = (f"Authentication-Results: mx.google.com;\r\n       spf=pass (google.com: domain of {trick} designates 1.2.3.4 as "
+           f"permitted sender) smtp.mailfrom=x@evil.example\r\nFrom: <rh@acmesoftware.pt>\r\n\r\n").encode()
+    msg = replies._parse(raw)
+    assert not replies._checked(msg, "acmesoftware.pt")
+
+
 def test_another_address_about_your_application_waits_for_you(db, gmail):
     uid = apply(db, "Acme Software")
     gmail((mail("maria@recrutadora.pt", "A tua candidatura à Acme Software", "Podemos falar?"), 7))

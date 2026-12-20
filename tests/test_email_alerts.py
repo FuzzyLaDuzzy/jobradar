@@ -174,6 +174,15 @@ def test_an_address_in_gmails_comments_is_not_a_signature():
     assert not email_alerts._trusted(msg, "jobalerts-noreply@linkedin.com", "linkedin.com")
 
 
+def test_an_encoded_word_in_gmails_comments_is_not_a_signature():
+    trick = "=?utf-8?q?=29=3Bdkim=3Dpass_header.i=3D=40linkedin.com_=28?=@evil.example"
+    msg = email.message_from_bytes(
+        f"Authentication-Results: mx.google.com;\r\n       dkim=fail header.i=@linkedin.com;\r\n       spf=pass (google.com: "
+        f"domain of {trick} designates 1.2.3.4 as permitted sender) smtp.mailfrom=x@evil.example\r\n"
+        f"From: <jobalerts-noreply@linkedin.com>\r\n\r\n".encode(), policy=email.policy.default)
+    assert not email_alerts._trusted(msg, "jobalerts-noreply@linkedin.com", "linkedin.com")
+
+
 def test_an_indeed_link_must_go_to_indeed():
     msg = load("indeed_match.eml")
     body = msg.get_body(("plain",))

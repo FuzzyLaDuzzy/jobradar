@@ -54,15 +54,17 @@ def _text(msg: EmailMessage) -> str:
 
 def gmail_results(msg: EmailMessage) -> str:
     """Gmail's own Authentication-Results, "" when it isn't the first one (any an email brings with it comes after).
-    Without its quoted strings and comments: they repeat the envelope sender, which anyone chooses."""
-    results = msg.get_all("Authentication-Results") or []
-    first = str(results[0]).strip() if results else ""
+    As Gmail wrote it, not decoded (an address written as an encoded word, =?utf-8?q?...?=, would become brackets),
+    and without its quoted strings and comments: they repeat the envelope sender, which anyone chooses. "" when a
+    bracket or a quote is left over."""
+    results = [str(value) for name, value in msg.raw_items() if name.lower() == "authentication-results"]
+    first = re.sub(r"\r?\n(?=[ \t])", "", results[0]).strip() if results else ""
     if not first.startswith("mx.google.com"):
         return ""
     first = re.sub(r'"(?:[^"\\]|\\.)*"', "", first)
     while (shorter := re.sub(r"\([^()]*\)", "", first)) != first:
         first = shorter
-    return first
+    return "" if re.search(r'[()"]', first) else first
 
 
 def _trusted(msg: EmailMessage, sender: str, domain: str) -> bool:
