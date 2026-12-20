@@ -38,6 +38,9 @@
       ["zona preferida", "c, embedded, linux"], null, 2],
     ["Guimarães Web", "Junior PHP Developer", "Guimarães", "sapo", 52, "nova", 15, "Full-Time", "on-site",
       ["júnior/estágio", "zona preferida", "php, sql"], null, 0],
+    // a weak one (under scoring.WEAK): the New tab hides it behind "1 job with a low score hidden · Show"
+    ["Atlântico Health", "SAP ABAP Developer", "Famalicão", "smartrecruiters:AtlanticoHealth", 16, "nova", 6, "Full-time",
+      "on-site", ["sap, abap"], null, 3],
   ];
 
   const SKILLS_TEXT = {
@@ -46,7 +49,7 @@
     react: "React", css: "CSS", kubernetes: "Kubernetes", linux: "Linux", aws: "AWS", "c#": "C#", airflow: "Airflow",
     java: "Java", spring: "Spring", playwright: "Playwright", git: "Git", "ci/cd": "CI/CD", c: "C", embedded: "embedded systems",
     php: "PHP", mlops: "MLOps", devops: "DevOps", "test automation": "test automation", data: "data modelling",
-    "data engineering": "data pipelines",
+    "data engineering": "data pipelines", sap: "SAP", abap: "ABAP",
   };
   const describe = (company, title, place, reasons) => {
     const tech = (reasons[reasons.length - 1] || "").split(", ").map((s) => SKILLS_TEXT[s] || s).filter(Boolean);
@@ -120,7 +123,7 @@
       positions: ["software", "developer", "backend", "data", "python"], locations: ["braga", "guimaraes", "barcelos", "famalicao"],
       allow_remote: false, country: "pt", roles: ["Backend Engineer", "Data Engineer"], levels: ["internship", "junior"],
     },
-    market: { jobs: 16, skills: [
+    market: { jobs: 17, skills: [
       ["Python", 9, true], ["SQL", 8, true], ["Docker", 5, true], ["Kubernetes", 4, false], ["TypeScript", 4, true],
       ["Power BI", 3, false], ["AWS", 3, false], ["React", 3, false], ["Java", 2, false], ["Airflow", 2, false],
       ["Playwright", 2, false], ["Linux", 2, true], ["Inglês", 12, null],

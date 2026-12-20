@@ -56,3 +56,10 @@ def test_nothing_leaves_the_page():
     # every /api/ request is answered here; the only fetch that goes out is for anything else (none, today)
     assert "realFetch(input, init)" in DEMO_JS and DEMO_JS.count("realFetch(") == 1
     assert "XMLHttpRequest" not in DEMO_JS and "sendBeacon" not in DEMO_JS
+
+
+def test_the_demo_has_a_weak_new_job():
+    # so the New tab shows the "n jobs with a low score hidden · Show" line (scoring.WEAK)
+    fixtures = (ROOT / "demo" / "fixtures.js").read_text(encoding="utf-8")
+    scores = re.findall(r'^\s*\["[^"]*", "[^"]*", "[^"]*", "[^"]*", (\d+), "nova"', fixtures, re.M)
+    assert any(int(score) < 20 for score in scores)
