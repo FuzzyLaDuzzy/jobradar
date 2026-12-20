@@ -4,7 +4,8 @@ const STORAGE_KEY = "jobradar.filters";
 const SOURCE_NAMES = {
   itjobs: "ITJobs", sysmatch: "Sysmatch", landingjobs: "Landing.jobs", netempregos: "Net-Empregos", sapo: "Sapo Emprego", randstad: "Randstad",
   manual: "Adicionada por ti", watch: "páginas vigiadas", balancasmarques: "Balanças Marques", workable: "Workable", workinbraga: "Work in Braga",
-  smartrecruiters_search: "SmartRecruiters", iefp: "IEFP",
+  smartrecruiters_search: "SmartRecruiters", iefp: "IEFP", linkedin_alerts: "LinkedIn (alerta)", indeed_alerts: "Indeed (alerta)",
+  email: "O teu email",
 };
 const WORK_MODELS = { remote: "Remoto", hybrid: "Híbrido", "on-site": "Presencial", onsite: "Presencial" };
 const EMPTY_JOB = () => ({ title: "", company: "", url: "", location: "", notes: "", description: "", posted_at: "" });
@@ -12,6 +13,8 @@ const WELCOME_KEY = "jobradar.welcomed";
 // the Applications tab: applied, and how it went (like APPLIED in jobradar/db.py)
 const APPLIED = ["candidatei", "entrevista", "oferta", "rejeitada"];
 const FOLLOW_UP_DAYS = 7; // an application with no reply for this long gets the follow-up reminder
+// under review with no email for this long goes to "No reply": 34 of the 37 answers that came (15/12/2026) came sooner
+const SILENT_DAYS = 30;
 const SAVED_DAYS = 3; // a job saved for this long without applying gets a reminder too
 const daysSince = (when) => Math.floor((Date.now() - Date.parse(when)) / 86400000);
 const THEME_KEY = "jobradar.theme"; // "light" or "dark"; none = follow the system (style.css)
@@ -52,6 +55,27 @@ const KEY_GUIDES = [
       "Abre console.anthropic.com, cria uma conta e junta créditos em «Billing».",
       "Em «API keys», carrega em «Create Key» e copia a chave.",
       "Cola-a aqui e, no ⚙, muda scoring.llm.provider para anthropic.",
+    ],
+  },
+  // the job alerts by email: the Gmail where LinkedIn and Indeed send them, read-only (sources/email_alerts.py)
+  {
+    key: "GMAIL_ADDRESS", name: "Gmail: o teu endereço", url: "https://www.linkedin.com/jobs/", site: "linkedin.com/jobs",
+    type: "email",
+    what: "O Gmail com que te candidatas: traz as respostas das empresas e os alertas do LinkedIn e do Indeed. Opcional.",
+    steps: [
+      "Cria alertas de vagas no LinkedIn (Empregos → «Criar alerta») e no Indeed («Receber novas vagas por email»).",
+      "Escreve aqui o endereço do Gmail onde esses emails chegam.",
+    ],
+  },
+  {
+    key: "GMAIL_APP_PASSWORD", name: "Gmail: palavra-passe de app", url: "https://myaccount.google.com/apppasswords",
+    site: "myaccount.google.com/apppasswords",
+    what: "Com ela, o JobRadar só lê: não envia, não apaga e não marca nada como lido.",
+    steps: [
+      "Esta palavra-passe dá acesso ao email todo: fica só neste aparelho, e podes cancelá-la quando quiseres na página da Google onde a criaste.",
+      "Liga a verificação em dois passos na tua conta Google.",
+      "Em myaccount.google.com/apppasswords, cria uma palavra-passe de app (nome: JobRadar).",
+      "Cola aqui os 16 caracteres (os espaços não contam).",
     ],
   },
 ];
@@ -166,7 +190,6 @@ const EN = {
   "Descrição lida do link ({n} caracteres).": "Description read from the link ({n} characters).",
   "↻ Analisar de novo": "↻ Analyse again",
   "A analisar…": "Analysing…",
-  "Ajustes ao CV": "CV tailoring",
   "Reescrever em inglês": "Rewrite in English",
   "Reescrever em português": "Rewrite in Portuguese",
   "✉ Gerar mensagem de candidatura": "✉ Write application message",
@@ -174,7 +197,6 @@ const EN = {
   "↻ Preparar de novo": "↻ Prepare again",
   "🎯 Preparar entrevista": "🎯 Prepare for the interview",
   "Rascunho da mensagem": "Message draft",
-  "Preparação da entrevista": "Interview preparation",
   "Copiar": "Copy",
   "Abrir ↗": "Open ↗",
   "★ Guardar": "★ Save",
@@ -200,7 +222,6 @@ const EN = {
   "As vagas da {company} deixam de aparecer.": "No more jobs from {company}.",
   "✉ Email de seguimento": "✉ Follow-up email",
   "↻ Outro email de seguimento": "↻ Another follow-up email",
-  "Email de seguimento": "Follow-up email",
   "Republicada": "Reposted",
   "A empresa voltou a publicar esta vaga: o estado e as notas passaram para aqui.":
     "The company posted this job again: its status and notes moved here.",
@@ -392,7 +413,6 @@ const EN = {
   "Bliss, o assistente do JobRadar": "Bliss, JobRadar's assistant",
   "Sobre o Bliss": "About Bliss",
   "Nova conversa": "New conversation",
-  "Fechar": "Close",
   "O Bliss foi criado por Flávio Silva, mestre em Engenharia Informática pela Universidade do Minho, que também fez o JobRadar.":
     "Bliss was made by Flávio Silva, MSc in Informatics Engineering from the University of Minho, who also made JobRadar.",
   "Portefólio": "Portfolio",
@@ -475,6 +495,83 @@ const EN = {
   "Escrever": "Write",
   "Outra versão": "Another version",
   "Vaga não encontrada": "Job not found",
+  "Gmail: o teu endereço": "Gmail: your address",
+  "O Gmail com que te candidatas: traz as respostas das empresas e os alertas do LinkedIn e do Indeed. Opcional.":
+    "The Gmail you apply with: it brings the companies' replies and the LinkedIn and Indeed alerts. Optional.",
+  "Cria alertas de vagas no LinkedIn (Empregos → «Criar alerta») e no Indeed («Receber novas vagas por email»).":
+    "Create job alerts on LinkedIn (Jobs → «Create alert») and on Indeed («Get new jobs by email»).",
+  "Escreve aqui o endereço do Gmail onde esses emails chegam.": "Type here the Gmail address those emails reach.",
+  "Gmail: palavra-passe de app": "Gmail: app password",
+  "Com ela, o JobRadar só lê: não envia, não apaga e não marca nada como lido.":
+    "With it, JobRadar only reads: it doesn't send, delete or mark anything as read.",
+  "Esta palavra-passe dá acesso ao email todo: fica só neste aparelho, e podes cancelá-la quando quiseres na página da Google onde a criaste.":
+    "This password gives access to all your email: it stays on this device, and you can cancel it at any time on the Google page where you created it.",
+  "📬 Respostas": "📬 Replies",
+  "Liga o Gmail para veres aqui as respostas": "Connect Gmail to see the replies here",
+  "O JobRadar junta as candidaturas que encontra no teu email, também as que fizeste fora daqui, e diz-te o que as empresas responderam. Só lê: não envia, não apaga e não marca nada como lido.":
+    "JobRadar gathers the applications it finds in your email, also the ones you made elsewhere, and tells you what the companies answered. It only reads: it doesn't send, delete or mark anything as read.",
+  "O teu email": "Your email",
+  "Encontrada no teu email": "Found in your email",
+  "Em análise": "Under review",
+  "À tua espera": "Waiting for you",
+  "Rejeitada": "Rejected",
+  "Oferta": "Offer",
+  "Os emails dizem o nome da vaga e a resposta": "The emails name the job and the answer",
+  "Atualizar 1 estado": "Update 1 status",
+  "Atualizar {n} estados": "Update {n} statuses",
+  "1 estado atualizado": "1 status updated",
+  "{n} estados atualizados": "{n} statuses updated",
+  "Que vaga é?": "Which job is it?",
+  "Mudar de candidatura": "Move to another application",
+  "É de outra candidatura…": "It's another application's…",
+  "Candidatura vista": "Application viewed",
+  "Ligar o Gmail": "Connect Gmail",
+  "A ver o email…": "Checking email…",
+  "↻ Ver agora": "↻ Check now",
+  "Por confirmar": "To confirm",
+  "(sem assunto)": "(no subject)",
+  "(email sem texto)": "(email without text)",
+  "Candidatura": "Application",
+  "Entrevista": "Interview",
+  "É desta candidatura": "It's this application",
+  "Não é sobre uma candidatura": "Not about an application",
+  "Abrir no Gmail": "Open in Gmail",
+  "Ainda não há respostas": "No replies yet",
+  "Quando uma empresa te escrever sobre uma candidatura, a conversa aparece aqui.":
+    "When a company writes to you about an application, the conversation shows up here.",
+  "{n} por ler": "{n} unread",
+  "Escolhe uma conversa.": "Choose a conversation.",
+  "Voltar às conversas": "Back to the conversations",
+  "Responder no Gmail": "Reply in Gmail",
+  "Emails": "Emails",
+  "Tu": "You",
+  "O que diz este email": "What this email says",
+  "Não é sobre isto": "Not about this",
+  "O email não diz o nome desta vaga: confirma que é dela.": "The email doesn't name this job: check that it's about it.",
+  "Parece uma rejeição.": "This looks like a rejection.",
+  "Parece um convite para entrevista.": "This looks like an interview invitation.",
+  "Marcar como rejeitada": "Mark as rejected",
+  "Marcar como entrevista": "Mark as interview",
+  "Candidatura recebida": "Application received",
+  "Pedem informação": "They ask for something",
+  "Rejeição": "Rejection",
+  "Resposta": "Reply",
+  "O email ainda não foi lido. É lido em cada procura de vagas.": "Email not checked yet. It's checked at every job search.",
+  "Visto {when}. É lido também em cada procura de vagas.": "Checked {when}. It's also checked at every job search.",
+  "Não foi possível ver o email {when}: {error}": "Couldn't check the email {when}: {error}",
+  "Chegaram respostas: vê o separador 📬 Respostas": "Replies arrived: see the 📬 Replies tab",
+  "1 email novo": "1 new email",
+  "{n} emails novos": "{n} new emails",
+  "Sem respostas novas": "No new replies",
+  "Liga a verificação em dois passos na tua conta Google.": "Turn on 2-Step Verification in your Google account.",
+  "Em myaccount.google.com/apppasswords, cria uma palavra-passe de app (nome: JobRadar).":
+    "At myaccount.google.com/apppasswords, create an app password (name: JobRadar).",
+  "Cola aqui os 16 caracteres (os espaços não contam).": "Paste the 16 characters here (spaces don't count).",
+  "LinkedIn (alerta)": "LinkedIn (alert)",
+  "Indeed (alerta)": "Indeed (alert)",
+  "Gmail (alertas e respostas): {state}": "Gmail (alerts and replies): {state}",
+  "ligados": "connected",
+  "desligados (opcional, GMAIL_ADDRESS e GMAIL_APP_PASSWORD)": "off (optional, GMAIL_ADDRESS and GMAIL_APP_PASSWORD)",
   "Não foi possível escrever outra versão: {error}": "Couldn't write another version: {error}",
   "Mensagem de candidatura": "Application message",
   "Carta de apresentação": "Cover letter",
@@ -616,7 +713,8 @@ function loadBliss() {
 const PROFILE_SEEN_KEY = "jobradar.profileSeen";
 // sources that list other companies' jobs by the company's name: their cards offer "Follow company"
 // (not Sysmatch or Randstad: they are agencies and their jobs name the agency, never the client)
-const FOLLOWABLE = new Set(["itjobs", "landingjobs", "netempregos", "sapo", "workinbraga", "manual"]);
+const FOLLOWABLE = new Set(["itjobs", "landingjobs", "netempregos", "sapo", "workinbraga", "manual", "linkedin_alerts",
+  "indeed_alerts"]);
 const PLATFORM_NAMES = {
   smartrecruiters: "SmartRecruiters", lever: "Lever", bamboohr: "BambooHR", recruitee: "Recruitee",
   greenhouse: "Greenhouse", workable: "Workable", ashby: "Ashby", personio: "Personio", breezy: "Breezy HR", teamtailor: "Teamtailor",
@@ -845,6 +943,12 @@ createApp({
       sourcesOpen: false, // the sources' window
       pages: [], // the careers pages being watched (/api/pages)
       pagesOpen: false,
+      // 📬 the companies' emails (/api/replies), and the conversation open
+      mail: { connected: false, conversations: [], unsure: [], jobs: [], last: null },
+      mailBusy: false,
+      talkUid: "",
+      mailFilter: "todas",
+      jobName: "",
       pagesSeen: 0,
       pageForm: { name: "", url: "", busy: false },
       menuOpen: false, // ☰ Menu
@@ -960,6 +1064,7 @@ createApp({
         { key: "nova", label: this.t("Novas") },
         { key: "guardada", label: this.t("Guardadas") },
         { key: "candidatei", label: this.t("Candidaturas") },
+        { key: "respostas", label: this.t("📬 Respostas") },
         { key: "descartada", label: this.t("Descartadas") },
         { key: "cortadas", label: this.t("✂ Cortadas") },
       ];
@@ -968,7 +1073,8 @@ createApp({
       return this.jobs.filter((j) => this.showInactive || j.active || [...APPLIED, "guardada"].includes(j.status));
     },
     counts() {
-      const c = { todas: 0, nova: 0, guardada: 0, candidatei: 0, descartada: 0, cortadas: this.cut.length };
+      const c = { todas: 0, nova: 0, guardada: 0, candidatei: 0, descartada: 0, cortadas: this.cut.length,
+        respostas: this.mail.unsure.length + this.mail.conversations.reduce((n, c) => n + c.unseen, 0) }; // waiting for you
       for (const j of this.visible) {
         if (this.showWeak || !(j.weak && j.status === "nova")) c[this.tabOf(j)]++;
         if (!["descartada", "rejeitada"].includes(j.status)) c.todas++;
@@ -989,8 +1095,39 @@ createApp({
     filtered() {
       return this.weakCount && !this.showWeak ? this.matching.filter((j) => !j.weak) : this.matching;
     },
+    talk() {
+      return this.mail.conversations.find((c) => c.job.uid === this.talkUid) || null;
+    },
+    mailKinds() {
+      return [
+        { key: "recebida", name: this.t("Candidatura recebida") },
+        { key: "vista", name: this.t("Candidatura vista") },
+        { key: "entrevista", name: this.t("Entrevista") },
+        { key: "pedido", name: this.t("Pedem informação") },
+        { key: "rejeicao", name: this.t("Rejeição") },
+        { key: "outra", name: this.t("Resposta") },
+      ];
+    },
+    mailFilters() {
+      return [["todas", "Todas"], ["analise", "Em análise"], ["tu", "À tua espera"], ["rejeitadas", "Rejeitadas"], ["semresposta", "Sem resposta"]].map(([key, name]) => (
+        { key, name: this.t(name), count: this.mail.conversations.filter((c) => this.inFilter(c, key)).length }));
+    },
+    shownTalks() {
+      return this.mail.conversations.filter((c) => this.inFilter(c, this.mailFilter));
+    },
+    // what the emails say about jobs of yours, with the job's name in them
+    clearSuggestions() {
+      return this.mail.conversations.filter((c) => c.suggest && c.named);
+    },
+    mailState() {
+      const last = this.mail.last;
+      if (!last) return this.t("O email ainda não foi lido. É lido em cada procura de vagas.");
+      const when = this.relative(last.finished_at);
+      return last.status === "error" ? this.t("Não foi possível ver o email {when}: {error}", { when, error: last.message })
+        : this.t("Visto {when}. É lido também em cada procura de vagas.", { when });
+    },
     matching() {
-      if (this.tab === "cortadas") return [];
+      if (["cortadas", "respostas"].includes(this.tab)) return [];
       const q = this.normalize(this.query);
       let list = this.visible.filter((j) => {
         if (this.tab === "todas" ? ["descartada", "rejeitada"].includes(j.status) : this.tabOf(j) !== this.tab) return false;
@@ -1237,8 +1374,9 @@ createApp({
 
     async load() {
       try {
-        [this.jobs, this.runs, this.cut, this.health, this.pages] = await Promise.all(
-          [this.api("/api/jobs"), this.api("/api/runs"), this.api("/api/cut"), this.api("/api/health"), this.api("/api/pages")]);
+        [this.jobs, this.runs, this.cut, this.health, this.pages, this.mail] = await Promise.all(
+          [this.api("/api/jobs"), this.api("/api/runs"), this.api("/api/cut"), this.api("/api/health"), this.api("/api/pages"),
+            this.api("/api/replies").catch(() => this.mail)]); // the emails never stop the jobs from showing
         this.error = "";
       } catch (e) {
         this.error = this.t("Não foi possível carregar as vagas: {error}", { error: e.message });
@@ -1263,11 +1401,13 @@ createApp({
         const { runs, scoring } = await this.api("/api/refresh", { method: "POST" });
         const fresh = runs.reduce((n, r) => n + (r.new || 0), 0);
         const known = new Set(this.jobs.map((j) => j.uid));
+        const waiting = this.counts.respostas;
         await this.load();
         // the jobs this search brought glow for a few seconds as they come in
         for (const j of this.jobs) if (!known.has(j.uid)) j.fresh = true;
         setTimeout(() => this.jobs.forEach((j) => (j.fresh = false)), 4000);
-        this.showToast(fresh ? this.t("{n} vagas novas encontradas", { n: fresh }) : this.t("Sem vagas novas desde a última procura"));
+        this.showToast(this.counts.respostas > waiting ? this.t("Chegaram respostas: vê o separador 📬 Respostas")
+          : fresh ? this.t("{n} vagas novas encontradas", { n: fresh }) : this.t("Sem vagas novas desde a última procura"));
         if (fresh) this.tab = "nova";
         if (scoring) this.waitForScores();
       } catch (e) {
@@ -1418,10 +1558,16 @@ createApp({
       return APPLIED.includes(job.status);
     },
 
-    // days since you applied with no news (still "Applied"): from FOLLOW_UP_DAYS, the card reminds you
+    // when you applied, or the last email since then, yours or theirs (an automatic "we got it" isn't news)
+    quietSince(job) {
+      const mails = this.mail.conversations.find((c) => c.job.uid === job.uid)?.mails || [];
+      return mails.filter((m) => !["recebida", "vista"].includes(m.kind) && m.sent_at > job.applied_at).pop()?.sent_at || job.applied_at;
+    },
+
+    // days since then with no news (still "Applied"): from FOLLOW_UP_DAYS, the card reminds you
     waitingDays(job) {
       if (job.status !== "candidatei" || !job.applied_at) return 0;
-      const days = daysSince(job.applied_at);
+      const days = daysSince(this.quietSince(job));
       return days >= FOLLOW_UP_DAYS ? days : 0;
     },
 
@@ -1459,7 +1605,7 @@ createApp({
 
     // a job the company posted twice, and you applied to the other one: "Like your application of 16/10: ⛔ Rejected"
     twinText(twin) {
-      const status = this.statuses.find((s) => s.key === twin.status)?.label || twin.status;
+      const status = this.statusName(twin.status);
       return twin.applied_at
         ? this.t("Igual à tua candidatura de {date}: {status}", { date: this.shortDate(twin.applied_at), status })
         : this.t("Igual a uma candidatura tua: {status}", { status });
@@ -1703,6 +1849,119 @@ createApp({
       }
     },
 
+    // --- 📬 the companies' emails ---
+    async checkMail() {
+      this.mailBusy = true;
+      try {
+        const { new: found } = await this.api("/api/replies/check", { method: "POST" });
+        this.showToast(!found ? this.t("Sem respostas novas") : found === 1 ? this.t("1 email novo") : this.t("{n} emails novos", { n: found }));
+      } catch (e) {
+        this.showToast(e.message);
+      }
+      await this.load(); // the emails may bring applications
+      this.mailBusy = false;
+    },
+
+    inFilter(c, key) {
+      const group = this.silent(c) ? "semresposta" : { rejeicao: "rejeitadas", recebida: "analise" }[c.outcome] || "tu"; // tu: interview, offer, a question
+      return key === "todas" || key === group;
+    },
+
+    // under review, and no email either way for SILENT_DAYS: an email that comes brings it back
+    silent(c) {
+      return c.outcome === "recebida" && daysSince(c.mails[c.mails.length - 1].sent_at) >= SILENT_DAYS;
+    },
+
+    outcomeName(outcome) {
+      return this.t({ rejeicao: "Rejeitada", recebida: "Em análise", entrevista: "Entrevista", pedido: "Pedem informação", oferta: "Oferta" }[outcome]);
+    },
+
+    async acceptAll() {
+      const talks = this.clearSuggestions;
+      try {
+        for (const c of talks) {
+          await this.api(`/api/jobs/${encodeURIComponent(c.job.uid)}`, { method: "PATCH", body: JSON.stringify({ status: c.suggest }) });
+        }
+        this.showToast(talks.length === 1 ? this.t("1 estado atualizado") : this.t("{n} estados atualizados", { n: talks.length }));
+      } catch (e) {
+        this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
+      }
+      await this.load();
+    },
+
+    async nameJob() {
+      try {
+        await this.api("/api/replies/title", { method: "POST", body: JSON.stringify({ job_uid: this.talkUid, title: this.jobName }) });
+        this.jobName = "";
+        await this.load();
+      } catch (e) {
+        this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
+      }
+    },
+
+    async openTalk(c) {
+      this.jobName = "";
+      this.talkUid = c.job.uid;
+      this.$nextTick(() => {
+        const box = this.$refs.chatMails;
+        if (box) box.scrollTop = box.scrollHeight; // the latest email, like any chat
+      });
+      if (!c.unseen) return;
+      try {
+        await this.api("/api/replies/seen", { method: "POST", body: JSON.stringify({ job_uid: c.job.uid }) });
+        c.unseen = 0;
+      } catch {
+        /* it stays as unread */
+      }
+    },
+
+    // whose an email is, what it says, or that it isn't about an application
+    async fixMail(m, change) {
+      try {
+        await this.api(`/api/replies/${m.id}`, { method: "PATCH", body: JSON.stringify(change) });
+        await this.load(); // an application found in the emails follows them
+        if (change.job_uid) {
+          const talk = this.mail.conversations.find((c) => c.job.uid === change.job_uid);
+          if (talk) this.openTalk(talk);
+        }
+      } catch (e) {
+        this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
+      }
+    },
+
+    async acceptSuggestion() {
+      const { job, suggest } = this.talk;
+      try {
+        await this.api(`/api/jobs/${encodeURIComponent(job.uid)}`, { method: "PATCH", body: JSON.stringify({ status: suggest }) });
+        await this.load();
+      } catch (e) {
+        this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
+      }
+    },
+
+    gmailLink(m) {
+      return `https://mail.google.com/mail/u/0/#all/${m.id}`;
+    },
+
+    lastLine(c) {
+      const last = c.mails[c.mails.length - 1];
+      if (last.kind && last.kind !== "outra") return ""; // the outcome says it
+      return (last.direction === "out" ? `${this.t("Tu")}: ` : "") + (last.text || last.subject || "").slice(0, 90);
+    },
+
+    statusName(key) {
+      return this.statuses.find((s) => s.key === key)?.label || key;
+    },
+
+    mailDate(iso, time = false) {
+      const when = new Date(iso);
+      const locale = this.lang === "en" ? "en-GB" : "pt-PT";
+      if (!time && when.toDateString() === new Date().toDateString()) {
+        return when.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+      }
+      return when.toLocaleString(locale, { day: "numeric", month: "short", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}) });
+    },
+
     platformName(platform) {
       return PLATFORM_NAMES[platform] || platform;
     },
@@ -1883,9 +2142,11 @@ createApp({
       try {
         this.keyStatus = await this.api("/api/keys", { method: "PUT", body: JSON.stringify(this.newKeys) });
         this.keys = this.keyStatus;
+        const gmail = this.keys.GMAIL_ADDRESS && this.keys.GMAIL_APP_PASSWORD && !this.mail.connected;
         this.newKeys = EMPTY_KEYS(); // never keep a key in the page longer than needed
         this.closeKeys();
         this.showToast(this.t("Chaves guardadas"));
+        if (gmail) this.checkMail(); // just connected: the first look, which also takes "Connect Gmail" off the tab
       } catch (e) {
         this.keysError = this.t("Não foi possível guardar as chaves: {error}", { error: e.message });
       } finally {
@@ -2000,7 +2261,7 @@ createApp({
     blissSummary(since, now, jobs = this.jobs, pages = this.pages) {
       const fresh = jobs.filter((j) => j.status === "nova" && j.active && !j.weak && Date.parse(j.first_seen) > since)
         .sort((a, b) => b.score - a.score);
-      const due = (j) => Date.parse(j.applied_at) + FOLLOW_UP_DAYS * 86400000;
+      const due = (j) => Date.parse(this.quietSince(j)) + FOLLOW_UP_DAYS * 86400000;
       const reached = jobs.filter((j) => j.status === "candidatei" && j.applied_at && due(j) > since && due(j) <= now)
         .sort((a, b) => Date.parse(a.applied_at) - Date.parse(b.applied_at));
       const changed = pages.filter((p) => p.relevant && p.changed_at && Date.parse(p.changed_at) > since);

@@ -23,6 +23,13 @@ def portuguese():
 
 
 @pytest.fixture(autouse=True)
+def no_gmail(monkeypatch):
+    """A search also reads the Gmail in the keys (jobradar.replies): never the real one in a test."""
+    monkeypatch.delenv("GMAIL_ADDRESS", raising=False)
+    monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def test_host(monkeypatch):
     """FastAPI's TestClient calls itself "testserver": let it through like 127.0.0.1."""
     from jobradar import app

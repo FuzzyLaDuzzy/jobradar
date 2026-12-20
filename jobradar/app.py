@@ -22,14 +22,14 @@ from pydantic import BaseModel, Field, field_validator
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import config as config_mod
-from . import bliss, countries, discover, gemini, i18n, levels, link, message, practice, profile, salary, scoring, skills, watch
+from . import bliss, countries, discover, gemini, i18n, levels, link, message, practice, profile, replies, salary, scoring, skills, watch
 from .i18n import t
-from .db import STATUSES, Database
+from .db import APPLIED, STATUSES, Database
 from .filters import reason_label
 from .models import Job
 from .text import normalize
 from .refresh import run_refresh, score_new
-from .sources import labels_in_use, make_client
+from .sources import SourceSkipped, labels_in_use, make_client
 
 STATIC = Path(__file__).parent / "static"
 # The names JobRadar answers to. A site whose domain is pointed at 127.0.0.1 (DNS rebinding)
@@ -166,8 +166,27 @@ class KeysBody(BaseModel):
     ITJOBS_API_KEY: str = ""
     GEMINI_API_KEY: str = ""
     ANTHROPIC_API_KEY: str = ""
+    GMAIL_ADDRESS: str = ""  # the job alerts by email (sources/email_alerts.py)
+    GMAIL_APP_PASSWORD: str = ""
 
-    @field_validator("*", mode="before")
+    @field_validator("GMAIL_ADDRESS", mode="before")
+    @classmethod
+    def _address(cls, value):
+        value = value.strip() if isinstance(value, str) else value
+        if value and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError(t("o endereço do Gmail não parece um email"))
+        return value
+
+    @field_validator("GMAIL_APP_PASSWORD", mode="before")
+    @classmethod
+    def _app_password(cls, value):
+        # Google shows it in four groups ("abcd efgh ijkl mnop"): the spaces aren't part of it
+        value = re.sub(r"\s", "", value) if isinstance(value, str) else value
+        if value and not re.fullmatch(r"[A-Za-z]{16}", value):
+            raise ValueError(t("a palavra-passe de app do Google tem 16 letras"))
+        return value
+
+    @field_validator("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", mode="before")
     @classmethod
     def _plain(cls, value):
         value = value.strip() if isinstance(value, str) else value
@@ -212,6 +231,25 @@ class ProfileBody(BaseModel):
 class PageBody(BaseModel):
     name: str = Field(min_length=1, max_length=80)
     url: str = Field(min_length=1, max_length=2000)
+
+
+class ReplyBody(BaseModel):
+    """A correction to one email: whose it is, what it says, or that it isn't about an application."""
+
+    job_uid: str | None = Field(None, max_length=300)
+    kind: str | None = None
+    ignored: bool = False
+
+
+class TitleBody(BaseModel):
+    """The job of an application whose emails never say which one it is."""
+
+    job_uid: str = Field(max_length=300)
+    title: str = Field(min_length=2, max_length=200)
+
+
+class SeenBody(BaseModel):
+    job_uid: str = Field(max_length=300)
 
 
 class CompanyBody(BaseModel):
@@ -352,6 +390,46 @@ def create_app(
     def unwatch_page(url: str):
         if not db.remove_watched(url):
             raise HTTPException(404, t("Esta página não está a ser vigiada."))
+        return {"ok": True}
+
+    @app.get("/api/replies")
+    def list_replies():
+        """📬 The conversations with the companies you applied to (replies.py), and the applications to choose from."""
+        applied = sorted((j for j in db.all_jobs() if j["status"] in APPLIED), key=lambda j: normalize(j["company"]))
+        return {**replies.conversations(db), "connected": all(key_status()[k] for k in ("GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")),
+                "jobs": [{k: j[k] for k in ("uid", "title", "company")} for j in applied]}
+
+    @app.post("/api/replies/check")
+    def check_replies():
+        """Looks at Gmail now (each search does it too). It only reads: JobRadar never sends or changes an email."""
+        try:
+            return {"new": replies.check(db)}
+        except SourceSkipped as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
+    @app.post("/api/replies/seen")
+    def see_replies(body: SeenBody):
+        db.see_replies(body.job_uid)
+        return {"ok": True}
+
+    @app.post("/api/replies/title")
+    def name_application(body: TitleBody):
+        job = db.get(body.job_uid)
+        if job is None or job["source"] != "email":
+            raise HTTPException(404, t("Vaga não encontrada"))
+        db.update(job["uid"], title=body.title.strip())
+        return {"ok": True}
+
+    @app.patch("/api/replies/{reply_id}")
+    def correct_reply(reply_id: str, body: ReplyBody):
+        if body.kind is not None and body.kind not in replies.KINDS:
+            raise HTTPException(400, t("entrada inválida"))
+        if body.job_uid is not None and db.get(body.job_uid) is None:
+            raise HTTPException(404, t("Vaga não encontrada"))
+        if not replies.correct(db, reply_id, body.job_uid, body.kind, body.ignored):
+            raise HTTPException(404, t("Email não encontrado"))
         return {"ok": True}
 
     @app.get("/api/cut")
@@ -699,6 +777,18 @@ def create_app(
     @app.put("/api/keys")
     def put_keys(body: KeysBody):
         config_mod.save_keys({k: v for k, v in body.model_dump().items() if v}, env_path)
+        # only when Gmail is what was just saved: saving another key doesn't bring back sources taken out
+        if (body.GMAIL_ADDRESS or body.GMAIL_APP_PASSWORD) and os.environ.get("GMAIL_ADDRESS") \
+                and os.environ.get("GMAIL_APP_PASSWORD"):
+            # Gmail connected: the job alerts by email become sources (once); a config the app can't edit
+            # doesn't stop the keys from being saved
+            try:
+                sources = config_mod.load(config_path).get("sources") or {}
+                for kind in ("linkedin_alerts", "indeed_alerts"):
+                    if kind not in sources:
+                        config_mod.add_source(kind, {"days": 30}, config_path)
+            except config_mod.ConfigError:
+                pass
         return key_status()
 
     @app.put("/api/config")

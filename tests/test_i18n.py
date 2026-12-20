@@ -35,6 +35,13 @@ def ui_dictionary() -> dict[str, str]:
     return dict(pairs)
 
 
+def test_each_text_is_translated_once():
+    # in a JavaScript object the last one wins without a word: a second translation silently changes the first
+    block = APP_JS[APP_JS.index("const EN = {"):APP_JS.index("\n};", APP_JS.index("const EN = {"))]
+    keys = [k for k, _ in re.findall(r'"((?:[^"\\]|\\.)*)":\s*\n?\s*"((?:[^"\\]|\\.)*)"', block)]
+    assert not {k for k in keys if keys.count(k) > 1}
+
+
 def ui_texts() -> set[str]:
     """Every t('...') in the page and this.t("...") in app.js, plus the texts app.js and
     scoring.py hand to t() from a variable."""

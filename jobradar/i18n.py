@@ -12,6 +12,20 @@ LANGUAGES = ("pt", "en")
 language = "pt"
 
 EN = {
+    # replies.py and notify.py
+    "O Gmail não respondeu como esperado. Tenta daqui a pouco.": "Gmail didn't answer as expected. Try again in a while.",
+    "candidatura recebida": "application received",
+    "candidatura vista": "application viewed",
+    "Candidatura espontânea": "Spontaneous application",
+    "(o email não diz a vaga)": "(the email doesn't say which job)",
+    "entrevista": "interview",
+    "pedem informação": "they ask for something",
+    "rejeição": "rejection",
+    "resposta": "reply",
+    "por confirmar": "to confirm",
+    "1 resposta": "1 reply",
+    "{n} respostas": "{n} replies",
+    "Email não encontrado": "Email not found",
     # watch.py
     "o robots.txt do site não deixa ler esta página": "the site's robots.txt doesn't allow reading this page",
     "a página precisa de JavaScript: não dá para vigiar": "the page needs JavaScript: it can't be watched",
@@ -70,6 +84,8 @@ EN = {
     "entrada inválida": "invalid entry",
     "A app ainda não lê esta plataforma.": "The app doesn't read this platform yet.",
     "a chave só pode ter letras, números, '-', '_' e '.'": "a key can only have letters, numbers, '-', '_' and '.'",
+    "o endereço do Gmail não parece um email": "the Gmail address doesn't look like an email",
+    "a palavra-passe de app do Google tem 16 letras": "a Google app password has 16 letters",
     # gemini.py, message.py
     "Atingiste o limite do plano gratuito do Gemini. Tenta daqui a uns minutos.":
         "You've reached the Gemini free tier limit. Try again in a few minutes.",
@@ -100,6 +116,11 @@ EN = {
     "recebeste por email de itjobs.pt/api.":
         "ITJobs: {message}. Check the key in .env (ITJOBS_API_KEY=..., no spaces or quotes) and that it is the "
         "one itjobs.pt/api emailed you.",
+    "Falta GMAIL_ADDRESS/GMAIL_APP_PASSWORD no .env (liga o Gmail no ⚙ → Chaves).":
+        "GMAIL_ADDRESS/GMAIL_APP_PASSWORD is missing from .env (connect Gmail in ⚙ → Keys).",
+    "Sem ligação ao Gmail.": "No connection to Gmail.",
+    "O Gmail recusou a palavra-passe de app: confirma-a no ⚙ → Chaves (precisa da verificação em dois passos).":
+        "Gmail refused the app password: check it in ⚙ → Keys (it needs 2-Step Verification).",
     "Zoho Recruit: {url} sem a lista de vagas (a página mudou?)":
         "Zoho Recruit: {url} has no job list (did the page change?)",
     # notify.py

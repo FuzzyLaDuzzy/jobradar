@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import countries
 from .filters import excluded_company
+from .i18n import t
 from .models import Job
 from .text import company_key, normalize
 
@@ -138,6 +139,24 @@ CREATE TABLE IF NOT EXISTS watched_pages (
     relevant INTEGER DEFAULT 0,
     error TEXT DEFAULT ''
 );
+-- the emails about your applications (replies.py): id and thread are Gmail's. sure: it joined the conversation of
+-- job_uid; otherwise it waits for you. ignored: you left it out (kept without its text, so it doesn't come back)
+CREATE TABLE IF NOT EXISTS replies (
+    id TEXT PRIMARY KEY,
+    thread TEXT,
+    job_uid TEXT,
+    sure INTEGER DEFAULT 0,
+    ignored INTEGER DEFAULT 0,
+    seen INTEGER DEFAULT 0,
+    direction TEXT,
+    sender TEXT,
+    name TEXT,
+    subject TEXT,
+    text TEXT,
+    kind TEXT,
+    sent_at TEXT,
+    found_at TEXT
+);
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT,
@@ -242,17 +261,20 @@ class Database:
                 # the old copy is closed and out of the list: everything you had on it is on the new one now
                 self.conn.execute("UPDATE jobs SET status = 'nova', notes = '', applied_at = NULL, saved_at = NULL, "
                                   "matches = 0 WHERE uid = ?", (match["uid"],))
+                self.conn.execute("UPDATE replies SET job_uid = ? WHERE job_uid = ?", (uid, match["uid"]))
                 moved += 1
             self.conn.commit()
         return moved
 
-    def mark_gone(self, source: str, seen_uids: set[str]) -> int:
-        """Jobs from `source` that no longer appear are marked inactive (closed)."""
+    def mark_gone(self, source: str, seen_uids: set[str], keep_tracked: bool = False) -> int:
+        """Jobs from `source` that no longer appear are marked inactive (closed). keep_tracked: a source that lists
+        only some open jobs (the alerts by email): the ones you saved or applied to stay."""
         with self._lock:
             rows = self.conn.execute(
-                "SELECT uid FROM jobs WHERE source = ? AND active = 1", (source,)
+                "SELECT uid, status FROM jobs WHERE source = ? AND active = 1", (source,)
             ).fetchall()
-            gone = [r["uid"] for r in rows if r["uid"] not in seen_uids]
+            gone = [r["uid"] for r in rows
+                    if r["uid"] not in seen_uids and not (keep_tracked and r["status"] in _TRACKED)]
             self.conn.executemany("UPDATE jobs SET active = 0 WHERE uid = ?", [(u,) for u in gone])
             self.conn.commit()
             return len(gone)
@@ -288,23 +310,26 @@ class Database:
             "SELECT * FROM jobs WHERE first_seen >= ? AND score >= ? AND matches = 1 AND active = 1 ORDER BY score DESC",
             (since, min_score),
         ).fetchall()
-        return merge_duplicates([_row_to_dict(r) for r in rows])
+        return merge_duplicates([_row_to_dict(r) for r in rows if r["source"] != "email"])  # you applied there long ago
 
     def unscored(self, limit: int) -> list[sqlite3.Row]:
         return self.conn.execute(
             "SELECT * FROM jobs WHERE llm_score IS NULL AND active = 1 AND status != 'descartada' "
+            "AND source != 'email' "  # what your emails say never goes to the AI
             "ORDER BY kw_score DESC LIMIT ?",
             (limit,),
         ).fetchall()
 
-    def update(self, uid: str, status: str | None = None, notes: str | None = None) -> dict | None:
+    def update(self, uid: str, status: str | None = None, notes: str | None = None, title: str | None = None,
+               applied_at: str | None = None) -> dict | None:
         if status is not None and status not in STATUSES:
             raise ValueError(f"Estado inválido: {status}")
         with self._lock:
             if status is not None:
                 self.conn.execute("UPDATE jobs SET status = ? WHERE uid = ?", (status, uid))
             if status in APPLIED:  # the first click is the date you applied; interview, offer... keep it
-                self.conn.execute("UPDATE jobs SET applied_at = COALESCE(applied_at, ?) WHERE uid = ?", (_now(), uid))
+                self.conn.execute("UPDATE jobs SET applied_at = COALESCE(applied_at, ?) WHERE uid = ?",
+                                  (applied_at or _now(), uid))
             elif status in ("nova", "guardada"):  # un-applied; a later rejection (descartada) keeps the date
                 self.conn.execute("UPDATE jobs SET applied_at = NULL WHERE uid = ?", (uid,))
             if status == "guardada":
@@ -313,6 +338,8 @@ class Database:
                 self.conn.execute("UPDATE jobs SET saved_at = NULL WHERE uid = ?", (uid,))
             if notes is not None:
                 self.conn.execute("UPDATE jobs SET notes = ? WHERE uid = ?", (notes, uid))
+            if title is not None:
+                self.conn.execute("UPDATE jobs SET title = ? WHERE uid = ?", (title, uid))
             self.conn.commit()
         return self.get(uid)
 
@@ -366,7 +393,7 @@ class Database:
         def titles(statuses: tuple[str, ...]) -> list[str]:
             marks = ", ".join("?" for _ in statuses)
             rows = self.conn.execute(
-                f"SELECT title, company FROM jobs WHERE status IN ({marks}) "
+                f"SELECT title, company FROM jobs WHERE status IN ({marks}) AND source != 'email' "
                 "ORDER BY COALESCE(applied_at, last_seen) DESC LIMIT ?", (*statuses, limit)).fetchall()
             return [f"{r['title']} ({r['company']})" if r["company"] else r["title"] for r in rows]
 
@@ -440,7 +467,58 @@ class Database:
         rows = self.conn.execute("SELECT * FROM cut ORDER BY reason LIKE 'fora da área%', title").fetchall()
         return [dict(r) for r in rows]
 
+    # --- replies to your applications (replies.py) -------------------------
+    def replies(self) -> list[dict]:
+        """The emails kept, oldest first, without the ones you left out."""
+        rows = self.conn.execute("SELECT * FROM replies WHERE ignored = 0 ORDER BY sent_at, id").fetchall()
+        return [dict(r, sure=bool(r["sure"]), seen=bool(r["seen"])) for r in rows]
+
+    def reply_ids(self) -> set[str]:
+        return {r["id"] for r in self.conn.execute("SELECT id FROM replies")}
+
+
+    def add_reply(self, mail: dict) -> bool:
+        """True if it's new (the scheduled search and the app may read the same email at once)."""
+        mail = {**mail, "found_at": _now()}
+        with self._lock:
+            added = self.conn.execute(f"INSERT OR IGNORE INTO replies ({', '.join(mail)}) "
+                                      f"VALUES ({', '.join('?' for _ in mail)})", tuple(mail.values())).rowcount
+            self.conn.commit()
+        return bool(added)
+
+    def set_reply(self, reply_id: str, job_uid: str | None = None, kind: str | None = None,
+                  ignored: bool = False) -> bool:
+        """What you corrected in an email. job_uid: that job's conversation, with the unsure emails of its thread.
+        ignored: out of the lists, and its text out of the base."""
+        with self._lock:
+            row = self.conn.execute("SELECT thread FROM replies WHERE id = ?", (reply_id,)).fetchone()
+            if row is None:
+                return False
+            if job_uid is not None:
+                self.conn.execute("UPDATE replies SET job_uid = ?, sure = 1 WHERE id = ? OR (thread = ? AND sure = 0)",
+                                  (job_uid, reply_id, row["thread"]))
+            if kind is not None:
+                self.conn.execute("UPDATE replies SET kind = ? WHERE id = ?", (kind, reply_id))
+            if ignored:
+                self.conn.execute("UPDATE replies SET ignored = 1, text = '', subject = '' WHERE id = ?", (reply_id,))
+            # an application only those emails told of leaves with the last of them
+            self.conn.execute("UPDATE jobs SET status = 'descartada' WHERE source = 'email' AND uid NOT IN "
+                              "(SELECT job_uid FROM replies WHERE sure = 1 AND ignored = 0)")
+            self.conn.commit()
+        return True
+
+    def see_replies(self, job_uid: str) -> None:
+        with self._lock:
+            self.conn.execute("UPDATE replies SET seen = 1 WHERE job_uid = ? AND sure = 1", (job_uid,))
+            self.conn.commit()
+
     # --- runs -------------------------------------------------------------
+    def last_run(self, source: str, ok: bool = False) -> dict | None:
+        """The last run of one source (ok: the last that went well)."""
+        row = self.conn.execute(f"SELECT * FROM runs WHERE source = ? {'AND status = ?' if ok else ''} "
+                                "ORDER BY id DESC LIMIT 1", (source, "ok") if ok else (source,)).fetchone()
+        return dict(row) if row else None
+
     def add_run(self, **run) -> None:
         with self._lock:
             cols = ", ".join(run)
@@ -482,4 +560,7 @@ def _row_to_dict(row: sqlite3.Row) -> dict:
     data["reasons"] = json.loads(data.get("reasons") or "[]")
     data["flags"] = json.loads(data.get("flags") or "{}")
     data["active"] = bool(data.get("active"))
+    data["untitled"] = data.get("source") == "email" and not data.get("title")
+    if data["untitled"]:
+        data["title"] = t("(o email não diz a vaga)")
     return data

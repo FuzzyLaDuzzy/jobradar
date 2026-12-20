@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from jobradar.app import create_app
 
 ROOT = Path(__file__).resolve().parents[1]
-KEYS = ("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY")
+KEYS = ("ITJOBS_API_KEY", "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "GMAIL_ADDRESS", "GMAIL_APP_PASSWORD")
 
 
 @pytest.fixture
@@ -28,7 +28,8 @@ def test_keys_are_saved_and_never_returned(client, tmp_path):
     assert client.get("/api/keys").json() == dict.fromkeys(KEYS, False)
 
     resp = client.put("/api/keys", json={"ITJOBS_API_KEY": " new-itjobs-key ", "GEMINI_API_KEY": "AQ.gemini_key-1"})
-    assert resp.json() == {"ITJOBS_API_KEY": True, "GEMINI_API_KEY": True, "ANTHROPIC_API_KEY": False}
+    assert resp.json() == {"ITJOBS_API_KEY": True, "GEMINI_API_KEY": True, "ANTHROPIC_API_KEY": False,
+                           "GMAIL_ADDRESS": False, "GMAIL_APP_PASSWORD": False}
     assert "new-itjobs-key" not in resp.text and "gemini_key" not in resp.text
     assert env.read_text(encoding="utf-8") == (
         "# my notes\nITJOBS_API_KEY=new-itjobs-key\nOTHER=1\nGEMINI_API_KEY=AQ.gemini_key-1\n")
@@ -87,3 +88,32 @@ def test_only_web_links_are_stored(tmp_path):
     jobs = {j["external_id"]: j for j in db.all_jobs()}
     assert (jobs["1"]["url"], jobs["1"]["logo"]) == ("", "")
     assert (jobs["2"]["url"], jobs["2"]["logo"]) == ("https://example.com/job", "https://example.com/logo.png")
+
+
+def test_gmail_keys_are_saved_and_the_alert_sources_added(client, tmp_path):
+    from jobradar import config
+
+    out = client.put("/api/keys", json={"GMAIL_ADDRESS": " ana@example.com ", "GMAIL_APP_PASSWORD": "abcd efgh ijkl mnop"})
+    assert out.status_code == 200 and out.json()["GMAIL_APP_PASSWORD"] is True
+    assert "abcdefghijklmnop" not in out.text  # never sent back
+    text = (tmp_path / ".env").read_text(encoding="utf-8")
+    assert "GMAIL_ADDRESS=ana@example.com" in text and "GMAIL_APP_PASSWORD=abcdefghijklmnop" in text  # no spaces
+    sources = config.load(tmp_path / "config.yaml")["sources"]
+    assert sources["linkedin_alerts"] == [{"days": 30}] and sources["indeed_alerts"] == [{"days": 30}]
+    client.put("/api/keys", json={"GMAIL_ADDRESS": "ana@example.com", "GMAIL_APP_PASSWORD": "abcdefghijklmnop"})
+    assert config.load(tmp_path / "config.yaml")["sources"]["linkedin_alerts"] == [{"days": 30}]  # not twice
+
+
+@pytest.mark.parametrize("body", [{"GMAIL_ADDRESS": "não é um email"}, {"GMAIL_APP_PASSWORD": "curta"},
+                                  {"GMAIL_APP_PASSWORD": "abcd efgh ijkl mno!"}])
+def test_bad_gmail_values_are_refused(client, body):
+    assert client.put("/api/keys", json=body).status_code == 422
+
+
+def test_saving_another_key_does_not_bring_back_removed_alert_sources(client, tmp_path, monkeypatch):
+    from jobradar import config
+
+    monkeypatch.setenv("GMAIL_ADDRESS", "ana@example.com")  # Gmail connected earlier, alert sources removed since
+    monkeypatch.setenv("GMAIL_APP_PASSWORD", "abcdefghijklmnop")
+    client.put("/api/keys", json={"GEMINI_API_KEY": "AQ.gemini_key-1"})
+    assert "linkedin_alerts" not in config.load(tmp_path / "config.yaml")["sources"]

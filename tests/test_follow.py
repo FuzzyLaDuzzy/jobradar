@@ -85,3 +85,14 @@ def test_a_list_value_is_written_as_a_list(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "  sapo:\n    - categories: [informatica-tecnologias, engenharia]\n" in text
     assert yaml.safe_load(text)["sources"]["sapo"] == [{"categories": ["informatica-tecnologias", "engenharia"]}]
+
+
+def test_a_number_is_written_as_a_number(tmp_path):
+    """The job alerts by email ({"days": 30}): a number reads back as a number, not as the text "30"."""
+    path = tmp_path / "config.yaml"
+    path.write_text("search:\n  locations: [braga]\nsources:\n  landingjobs:\n    - feed: https://landing.jobs/feed\n",
+                    encoding="utf-8")
+    config.add_source("linkedin_alerts", {"days": 30}, path)
+    text = path.read_text(encoding="utf-8")
+    assert "  linkedin_alerts:\n    - days: 30\n" in text
+    assert yaml.safe_load(text)["sources"]["linkedin_alerts"] == [{"days": 30}]

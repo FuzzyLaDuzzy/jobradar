@@ -81,12 +81,12 @@
 
   <nav class="tabs" ref="tabsNav" :class="{ stuck: scrolled }" :aria-label="t('Estado das vagas')">
     <button v-for="tb in tabs" :key="tb.key" :class="{ active: tab === tb.key }" @click="tab = tb.key">
-      {{ tb.label }} <span class="count"><count-up :value="counts[tb.key]" :duration="600"></count-up></span>
+      {{ tb.label }} <span class="count" :class="{ hot: tb.key === 'respostas' && counts.respostas }"><count-up :value="counts[tb.key]" :duration="600"></count-up></span>
     </button>
     <span class="tab-ink" aria-hidden="true" :style="ink"></span>
   </nav>
 
-  <section class="toolbar">
+  <section class="toolbar" v-show="tab !== 'respostas'">
     <input class="search" type="search" v-model="query" :placeholder="t('Pesquisar título, empresa ou tecnologia…')">
     <button class="btn" :class="{ on: activeFilters }" @click="filtersOpen = !filtersOpen" :aria-expanded="filtersOpen">
       {{ t('Filtros') }}<template v-if="activeFilters"> · {{ activeFilters }}</template> <span aria-hidden="true">{{ filtersOpen ? '▴' : '▾' }}</span>
@@ -155,6 +155,98 @@
         {{ t('Mostrar mais ({n})', { n: cutFiltered.length - cutLimit }) }}
       </button>
     </section>
+    <!-- 📬 the emails of the companies you applied to, as conversations (replies.py). Their text is shown as plain
+         text and their links don't open here: an email is the one thing in the app anyone can send you -->
+    <section v-else-if="tab === 'respostas'" class="mails">
+      <div v-if="!mail.connected" class="empty">
+        <h2>{{ t('Liga o Gmail para veres aqui as respostas') }}</h2>
+        <p>{{ t('O JobRadar junta as candidaturas que encontra no teu email, também as que fizeste fora daqui, e diz-te o que as empresas responderam. Só lê: não envia, não apaga e não marca nada como lido.') }}</p>
+        <button class="btn primary" @click="openKeys()">🔑 {{ t('Ligar o Gmail') }}</button>
+      </div>
+      <template v-else>
+        <div class="mails-top">
+          <p class="muted small">{{ mailState }}</p>
+          <button class="btn" @click="checkMail" :disabled="mailBusy">{{ mailBusy ? t('A ver o email…') : t('↻ Ver agora') }}</button>
+        </div>
+        <section v-if="mail.unsure.length" class="unsure">
+          <h2>{{ t('Por confirmar') }} <span class="muted">({{ mail.unsure.length }})</span></h2>
+          <div v-for="m in mail.unsure" :key="m.id" class="unsure-mail">
+            <div class="unsure-head"><b>{{ m.name || m.sender }}</b> <span class="muted small" v-if="m.name">{{ m.sender }}</span>
+              <span class="muted small when">{{ mailDate(m.sent_at) }}</span></div>
+            <div class="unsure-subject">{{ m.subject || t('(sem assunto)') }}</div>
+            <p class="muted small unsure-text">{{ m.text }}</p>
+            <div class="unsure-actions">
+              <select v-model="m.job_uid" :aria-label="t('Candidatura')">
+                <option v-for="j in mail.jobs" :key="j.uid" :value="j.uid">{{ j.company }}: {{ j.title }}</option>
+              </select>
+              <button class="btn on" @click="fixMail(m, { job_uid: m.job_uid })">{{ t('É desta candidatura') }}</button>
+              <button class="btn ghost" @click="fixMail(m, { ignored: true })">{{ t('Não é sobre uma candidatura') }}</button>
+              <a class="btn ghost" :href="gmailLink(m)" target="_blank" rel="noopener">{{ t('Abrir no Gmail') }}</a>
+            </div>
+          </div>
+        </section>
+        <div v-if="!mail.conversations.length" class="empty">
+          <h2>{{ t('Ainda não há respostas') }}</h2>
+          <p>{{ t('Quando uma empresa te escrever sobre uma candidatura, a conversa aparece aqui.') }}</p>
+        </div>
+        <div v-if="mail.conversations.length" class="mail-filter" role="group" :aria-label="t('Mostrar')">
+          <button v-for="f in mailFilters" :key="f.key" type="button" class="btn" :class="{ on: mailFilter === f.key }"
+                  :aria-pressed="mailFilter === f.key" @click="mailFilter = f.key">{{ f.name }} <span class="muted">{{ f.count }}</span></button>
+          <button v-if="clearSuggestions.length" type="button" class="btn primary" :title="t('Os emails dizem o nome da vaga e a resposta')"
+                  @click="acceptAll">{{ clearSuggestions.length === 1 ? t('Atualizar 1 estado') : t('Atualizar {n} estados', { n: clearSuggestions.length }) }}</button>
+        </div>
+        <div v-if="mail.conversations.length" class="chat" :class="{ open: talk }">
+          <ul class="chat-list">
+            <li v-for="c in shownTalks" :key="c.job.uid">
+              <button type="button" :class="{ active: talk && talk.job.uid === c.job.uid, unseen: c.unseen }" @click="openTalk(c)">
+                <span class="chat-who">{{ c.job.company }}</span>
+                <span class="chat-when">{{ mailDate(c.mails[c.mails.length - 1].sent_at) }}</span>
+                <span class="chat-job">{{ c.job.title }}</span>
+                <span class="chat-last"><b class="kind" :class="silent(c) ? 'silent' : c.outcome">{{ silent(c) ? t('Sem resposta') : outcomeName(c.outcome) }}</b> {{ lastLine(c) }}</span>
+                <span v-if="c.unseen" class="chat-new" :aria-label="t('{n} por ler', { n: c.unseen })">{{ c.unseen }}</span>
+              </button>
+            </li>
+          </ul>
+          <div v-if="!talk" class="chat-none muted">{{ t('Escolhe uma conversa.') }}</div>
+          <div v-else class="chat-talk">
+            <header>
+              <button type="button" class="btn icon chat-back" @click="talkUid = ''" :aria-label="t('Voltar às conversas')">‹</button>
+              <div><b>{{ talk.job.company }}</b><span class="muted small">{{ talk.job.title }} · {{ statusName(talk.job.status) }}</span>
+                <form v-if="talk.job.untitled" class="name-job" @submit.prevent="nameJob">
+                  <input v-model.trim="jobName" required minlength="2" maxlength="200" :placeholder="t('Que vaga é?')" :aria-label="t('Que vaga é?')">
+                  <button class="btn">{{ t('Guardar') }}</button>
+                </form></div>
+              <a class="btn" :href="gmailLink(talk.mails[talk.mails.length - 1])" target="_blank" rel="noopener">{{ t('Responder no Gmail') }}</a>
+            </header>
+            <div class="chat-mails" ref="chatMails" tabindex="0" :aria-label="t('Emails')">
+              <article v-for="m in talk.mails" :key="m.id" class="bubble" :class="m.direction">
+                <div class="bubble-head">
+                  <b>{{ m.direction === 'out' ? t('Tu') : m.name || m.sender }}</b>
+                  <span class="muted">{{ mailDate(m.sent_at, true) }}</span>
+                </div>
+                <div class="bubble-subject" v-if="m.subject">{{ m.subject }}</div>
+                <p>{{ m.text || t('(email sem texto)') }}</p>
+                <div class="bubble-foot" v-if="m.direction === 'in'">
+                  <select :class="'kind ' + m.kind" :value="m.kind" :aria-label="t('O que diz este email')" @change="fixMail(m, { kind: $event.target.value })">
+                    <option v-for="k in mailKinds" :key="k.key" :value="k.key">{{ k.name }}</option>
+                  </select>
+                  <select class="move" :aria-label="t('Mudar de candidatura')" @change="fixMail(m, { job_uid: $event.target.value })">
+                    <option value="" selected disabled>{{ t('É de outra candidatura…') }}</option>
+                    <option v-for="j in mail.jobs.filter((j) => j.uid !== talk.job.uid)" :key="j.uid" :value="j.uid">{{ j.company }}: {{ j.title }}</option>
+                  </select>
+                  <button type="button" class="btn ghost" @click="fixMail(m, { ignored: true })">{{ t('Não é sobre isto') }}</button>
+                </div>
+              </article>
+            </div>
+            <div v-if="talk.suggest" class="chat-suggest">
+              <span>{{ talk.suggest === 'rejeitada' ? t('Parece uma rejeição.') : t('Parece um convite para entrevista.') }}
+                <template v-if="!talk.named">{{ t('O email não diz o nome desta vaga: confirma que é dela.') }}</template></span>
+              <button class="btn primary" @click="acceptSuggestion">{{ talk.suggest === 'rejeitada' ? t('Marcar como rejeitada') : t('Marcar como entrevista') }}</button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </section>
     <div v-if="(tab === 'todas' || tab === 'nova') && triageJobs.length" class="triage-cta">
       <span>{{ t('{n} vagas novas por decidir', { n: triageJobs.length }) }}</span>
       <button class="btn primary" @click="openTriage">⚡ {{ t('Triagem rápida') }}</button>
@@ -167,7 +259,7 @@
     <div v-if="tab === 'candidatei' && stats[0].value" class="stats">
       <div v-for="(st, i) in stats" :key="st.label" class="stat" :style="{ '--i': i }"><b><count-up v-if="typeof st.value === 'number'" :value="st.value"></count-up><template v-else>{{ st.value }}</template></b><span>{{ st.label }}</span></div>
     </div>
-    <div v-if="tab !== 'cortadas' && !loading && jobs.length && filtered.length === 0 && !weakCount" class="empty">
+    <div v-if="!['cortadas', 'respostas'].includes(tab) && !loading && jobs.length && filtered.length === 0 && !weakCount" class="empty">
       <h2>{{ t('Nenhuma vaga com estes filtros') }}</h2>
       <p>{{ t('Experimenta baixar o encaixe mínimo ou mudar de separador.') }}</p>
     </div>
@@ -177,7 +269,8 @@
     <article v-for="(j, index) in filtered" :key="j.uid" :id="'job-' + j.uid" class="card" :style="{ '--i': Math.min(index, 12) }"
              :class="{ inactive: !j.active, done: inApplications(j), rejected: j.status === 'rejeitada', flash: j.flash, fresh: j.fresh }"
              :data-leave="j.leaving">
-      <div class="score" :class="scoreClass(j.score)" :title="scoreTitle(j)" :style="{ '--offset': 100 - j.score }">
+      <div v-if="j.source === 'email'" class="score-none" :title="t('Encontrada no teu email')" aria-hidden="true">📬</div>
+      <div v-else class="score" :class="scoreClass(j.score)" :title="scoreTitle(j)" :style="{ '--offset': 100 - j.score }">
         <svg viewBox="0 0 50 50" aria-hidden="true"><circle class="track" cx="25" cy="25" r="22"/><circle class="arc" cx="25" cy="25" r="22" pathLength="100"/></svg>
         <span><count-up :value="j.score"></count-up></span>
       </div>
@@ -295,6 +388,7 @@
       <div class="keys">
         <span :class="keys.ITJOBS_API_KEY ? 'ok' : 'missing'">ITJobs: {{ keys.ITJOBS_API_KEY ? t('chave encontrada') : t('falta ITJOBS_API_KEY no .env') }}</span>
         <span :class="keys.GEMINI_API_KEY || keys.ANTHROPIC_API_KEY ? 'ok' : 'missing'">{{ t('IA (avaliação e mensagens): {state}', { state: keys.GEMINI_API_KEY || keys.ANTHROPIC_API_KEY ? t('chave encontrada') : t('desligada (opcional, GEMINI_API_KEY ou ANTHROPIC_API_KEY)') }) }}</span>
+        <span :class="keys.GMAIL_ADDRESS && keys.GMAIL_APP_PASSWORD ? 'ok' : 'missing'">{{ t('Gmail (alertas e respostas): {state}', { state: keys.GMAIL_ADDRESS && keys.GMAIL_APP_PASSWORD ? t('ligados') : t('desligados (opcional, GMAIL_ADDRESS e GMAIL_APP_PASSWORD)') }) }}</span>
         <button class="btn" @click="openKeys()">🔑 {{ t('Chaves de API') }}</button>
       </div>
       <label class="ai-model">{{ t('Modelo de IA') }}
@@ -640,14 +734,14 @@
       <p class="muted small">{{ t('As chaves ficam só no ficheiro .env deste computador e a app nunca as mostra.') }}</p>
       <section v-for="g in keyGuides" :key="g.key" class="key-card">
         <div class="key-head">
-          <strong>{{ g.name }}</strong>
+          <strong>{{ t(g.name) }}</strong>
           <span class="badge" :class="keyStatus[g.key] ? 'applied' : 'warn'">{{ keyStatus[g.key] ? t('configurada') : t('em falta') }}</span>
         </div>
         <p class="small">{{ t(g.what) }}</p>
         <ol class="small"><li v-for="step in g.steps" :key="step">{{ t(step) }}</li></ol>
         <a class="btn" :href="g.url" target="_blank" rel="noopener">{{ t('Abrir {site} ↗', { site: g.site }) }}</a>
         <label>{{ g.key }}
-          <input v-model="newKeys[g.key]" type="password" autocomplete="off" spellcheck="false" maxlength="300"
+          <input v-model="newKeys[g.key]" :type="g.type || 'password'" autocomplete="off" spellcheck="false" maxlength="300"
                  :placeholder="keyStatus[g.key] ? t('Já configurada: cola outra para a substituir') : t('Cola aqui a chave')">
         </label>
       </section>

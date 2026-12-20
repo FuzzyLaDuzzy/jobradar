@@ -68,6 +68,14 @@
     if (key === "GET /api/runs") return json(state.runs);
     if (key === "GET /api/health") return json([]);
     if (key === "GET /api/cut") return json(cutJobs());
+    if (key === "GET /api/replies") return json(replies());
+    if (key === "POST /api/replies/check") return json({ new: 0 });
+    if (key === "POST /api/replies/seen") {
+      state.mails.filter((m) => m.job_uid === body.job_uid).forEach((m) => (m.seen = 1));
+      return json({ ok: true });
+    }
+    if (key === "POST /api/replies/title") return fail(404, L("Vaga não encontrada", "Job not found"));
+    if (method === "PATCH" && path.startsWith("/api/replies/")) return fixMail(decodeURIComponent(path.slice(13)), body);
     if (key === "GET /api/pages") return json(state.pages);
     if (key === "POST /api/pages") return watchPage(body);
     if (key === "DELETE /api/pages") {
@@ -139,8 +147,65 @@
     return { profile: state.profile, example: false, ai: "Claude (Anthropic)" };
   }
 
+  // ---- 📬 replies: the companies' emails about two applications (as replies.py) ----
+  const ago = (days, hour) => { const d = new Date(Date.now() - days * 864e5); d.setUTCHours(hour, 12, 0, 0); return d.toISOString().slice(0, 19) + "+00:00"; };
+  function demoMails() {
+    const cloud = state.jobs.find((j) => j.company === "Lusitânia Cloud" && j.status === "entrevista");
+    const ai = state.jobs.find((j) => j.company === "Norte AI" && j.status === "candidatei");
+    const mail = (id, job, days, hour, direction, kind, name, sender, subject, text) =>
+      ({ id, job_uid: job && job.uid, sure: 1, seen: direction === "out" || days > 3 ? 1 : 0, direction, kind, name, sender, subject, text, sent_at: ago(days, hour) });
+    const them = "Lusitânia Cloud Talent", at = "talent@lusitaniacloud.example";
+    return [
+      mail("demo-1", cloud, 13, 9, "in", "recebida", them, at, L("Recebemos a tua candidatura", "We got your application"),
+        L("Olá! Obrigado pela candidatura a Cloud Engineer Trainee. A equipa vai analisá-la e responde em breve.",
+          "Hi! Thanks for applying to Cloud Engineer Trainee. The team will look at it and get back to you soon.")),
+      mail("demo-2", cloud, 3, 14, "in", "entrevista", them, at, L("Entrevista: Cloud Engineer Trainee", "Interview: Cloud Engineer Trainee"),
+        L("Gostámos do teu perfil e queremos conhecer-te. Tens disponibilidade para uma conversa de 30 minutos na quinta-feira, às 10h?",
+          "We liked your profile and would like to meet you. Are you free for a 30-minute call on Thursday at 10:00?")),
+      mail("demo-3", cloud, 2, 18, "out", "outra", "", "", L("Re: Entrevista: Cloud Engineer Trainee", "Re: Interview: Cloud Engineer Trainee"),
+        L("Olá! Quinta às 10h é ótimo. Obrigado!", "Hi! Thursday at 10:00 works great. Thank you!")),
+      mail("demo-4", ai, 8, 11, "in", "recebida", "Norte AI", "jobs@norteai.example", L("Candidatura recebida", "Application received"),
+        L("Obrigado pelo interesse em Graduate AI Engineer. Vamos rever todas as candidaturas e entramos em contacto.",
+          "Thanks for your interest in Graduate AI Engineer. We are reviewing every application and will be in touch.")),
+    ].filter((m) => m.job_uid);
+  }
+  function mailOutcome(mails) { // replies.outcome
+    let now = "recebida";
+    for (const m of mails) {
+      if (m.direction === "out") now = now === "pedido" ? "recebida" : now;
+      else if (["rejeicao", "entrevista"].includes(m.kind) || (m.kind === "pedido" && now !== "entrevista")) now = m.kind;
+      else if (m.kind === "recebida" && now === "rejeicao") now = "recebida";
+    }
+    return now;
+  }
+  function replies() {
+    state.mails = state.mails || demoMails();
+    const applied = state.jobs.filter((j) => ["candidatei", "entrevista", "oferta", "rejeitada"].includes(j.status));
+    const conversations = applied.map((job) => {
+      const mails = state.mails.filter((m) => m.job_uid === job.uid);
+      if (!mails.length) return null;
+      const stands = mailOutcome(mails);
+      const yours = { rejeitada: "rejeicao", entrevista: "entrevista", oferta: "oferta" }[job.status];
+      const target = { rejeicao: ["rejeitada", ["candidatei", "entrevista"]], entrevista: ["entrevista", ["candidatei"]] }[stands];
+      const suggest = target && target[1].includes(job.status) ? target[0] : null;
+      return { job: { uid: job.uid, title: job.title, company: job.company, status: job.status, url: job.url, applied_at: job.applied_at,
+        source: job.source, untitled: false }, mails, unseen: mails.filter((m) => m.direction === "in" && !m.seen).length,
+        suggest, named: !!suggest, outcome: suggest ? stands : yours || stands };
+    }).filter(Boolean).sort((a, b) => (a.mails[a.mails.length - 1].sent_at < b.mails[b.mails.length - 1].sent_at ? 1 : -1));
+    return { conversations, unsure: [], connected: true, last: { status: "ok", finished_at: ago(0, new Date().getUTCHours() - 1) },
+      jobs: applied.map((j) => ({ uid: j.uid, title: j.title, company: j.company })) };
+  }
+  function fixMail(id, change) {
+    const m = (state.mails || []).find((x) => x.id === id);
+    if (!m) return fail(404, L("Email não encontrado", "Email not found"));
+    if (change.ignored) state.mails = state.mails.filter((x) => x !== m);
+    if (change.kind) m.kind = change.kind;
+    if (change.job_uid) m.job_uid = change.job_uid;
+    return json({ ok: true });
+  }
+
   function keys() {
-    return { ITJOBS_API_KEY: true, GEMINI_API_KEY: false, ANTHROPIC_API_KEY: true };
+    return { ITJOBS_API_KEY: true, GEMINI_API_KEY: false, ANTHROPIC_API_KEY: true, GMAIL_ADDRESS: true, GMAIL_APP_PASSWORD: true };
   }
 
   function ai() {

@@ -40,17 +40,21 @@ def _line(job: dict) -> str:
     return f"{job['title']} · {job['company']}" if job.get("company") else job["title"]
 
 
-def toast_xml(jobs: list[dict], url: str, pages: list[str] = ()) -> str:
+def toast_xml(jobs: list[dict], url: str, pages: list[str] = (), replies: list[str] = ()) -> str:
     """Title plus the two best jobs: a toast shows at most three lines of text. Careers pages that changed
-    (watch.py) join the title; with no new jobs, their names take the jobs' place."""
+    (watch.py) join the title; with no new jobs, their names take the jobs' place. Replies to your applications
+    (replies.new_since) come before everything."""
     heads = []
+    if replies:
+        heads.append(t("1 resposta") if len(replies) == 1 else t("{n} respostas", n=len(replies)))
     if jobs:
         heads.append(t("1 vaga nova") if len(jobs) == 1 else t("{n} vagas novas", n=len(jobs)))
     if pages:
         heads.append(t("1 página de carreiras mudou") if len(pages) == 1
                      else t("{n} páginas de carreiras mudaram", n=len(pages)))
-    lines = [f"JobRadar: {' · '.join(heads)}"] + ([_line(j) for j in jobs[:2]] if jobs else [", ".join(pages)])
-    if len(jobs) > 2:
+    rest = [_line(j) for j in jobs[:2]] if jobs else [", ".join(pages)] if pages else []
+    lines = [f"JobRadar: {' · '.join(heads)}", *[*replies, *rest][:2]]
+    if len(jobs) > 2 and not replies:
         lines[-1] += t(" (e mais {n})", n=len(jobs) - 2)
     texts = "".join(f"<text>{escape(line)}</text>" for line in lines)
     return (f'<toast activationType="protocol" launch={quoteattr(url)}>'
@@ -64,14 +68,14 @@ def register() -> None:
         winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, str(ICON))
 
 
-def show(jobs: list[dict], url: str, pages: list[str] = ()) -> None:
-    if not (jobs or pages) or sys.platform != "win32":
+def show(jobs: list[dict], url: str, pages: list[str] = (), replies: list[str] = ()) -> None:
+    if not (jobs or pages or replies) or sys.platform != "win32":
         return
     try:
         register()
         subprocess.run(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", SCRIPT],
-            env={**os.environ, "JOBRADAR_TOAST": toast_xml(jobs, url, pages)},
+            env={**os.environ, "JOBRADAR_TOAST": toast_xml(jobs, url, pages, replies)},
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), timeout=30, check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:  # a missing toast must never break a refresh
