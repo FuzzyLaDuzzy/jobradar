@@ -297,6 +297,17 @@ def test_gmails_real_headers(domain, result, checked):
     assert (found["id"], found["thread"]) == (f"{1780000000000000002:x}", "1780000000000000001")
 
 
+def test_an_address_in_gmails_comments_is_not_a_result():
+    # Gmail repeats the envelope sender, which anyone chooses, in a comment and in smtp.mailfrom: a quoted address
+    # that writes "; dkim=pass header.i=@company" must not pass for the company's signature
+    trick = '"x;dkim=pass header.i=@acmesoftware.pt (y"@evil.example'
+    msg = mail("rh@acmesoftware.pt", "Candidatura")
+    msg.replace_header("Authentication-Results", f"mx.google.com; spf=pass (google.com: domain of {trick} designates "
+                       f"1.2.3.4 as permitted sender) smtp.mailfrom={trick}; dmarc=fail (p=NONE) header.from=acmesoftware.pt")
+    assert not replies._checked(msg, "acmesoftware.pt")
+    assert replies._checked(msg, "evil.example")  # what Gmail did check
+
+
 def test_another_address_about_your_application_waits_for_you(db, gmail):
     uid = apply(db, "Acme Software")
     gmail((mail("maria@recrutadora.pt", "A tua candidatura à Acme Software", "Podemos falar?"), 7))

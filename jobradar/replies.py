@@ -176,11 +176,11 @@ def _address(value) -> tuple[str, str]:
 
 def _checked(msg: EmailMessage, domain: str) -> bool:
     """Gmail checked that the email comes from that domain (DMARC, DKIM or SPF: small companies often have only the
-    last). Gmail's own header is the first one; any an email brings with it comes after."""
-    results = [str(r).strip() for r in msg.get_all("Authentication-Results") or []]
-    if not domain or not results or not results[0].startswith("mx.google.com"):
+    last), in its own Authentication-Results."""
+    results = email_alerts.gmail_results(msg)
+    if not domain or not results:
         return False
-    signers = [m.group(1).lower() for part in results[0].split(";") if (m := re.match(
+    signers = [m.group(1).lower() for part in results.split(";") if (m := re.match(
         r"\s*(?:dmarc=pass.*\bheader\.from=|dkim=pass.*\bheader\.i=\S*@|spf=pass.*\bsmtp\.mailfrom=(?:\S*@)?)([\w.-]+)",
         part, re.S))]
     return any(domain == s or domain.endswith("." + s) or s.endswith("." + domain) for s in signers if "." in s)

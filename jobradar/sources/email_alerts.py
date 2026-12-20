@@ -52,17 +52,26 @@ def _text(msg: EmailMessage) -> str:
     return part.get_content() if part else ""
 
 
-def _trusted(msg: EmailMessage, sender: str, domain: str) -> bool:
-    """Sent by the site itself: exactly its address (not just in the name), and signed by its domain, as Gmail
-    checked (DKIM). Gmail's own Authentication-Results comes first; any an email brings with it comes after."""
-    addresses = getattr(msg["From"], "addresses", ()) if msg["From"] else ()
-    if len(addresses) != 1 or addresses[0].addr_spec.lower() != sender:
-        return False
+def gmail_results(msg: EmailMessage) -> str:
+    """Gmail's own Authentication-Results, "" when it isn't the first one (any an email brings with it comes after).
+    Without its quoted strings and comments: they repeat the envelope sender, which anyone chooses."""
     results = msg.get_all("Authentication-Results") or []
     first = str(results[0]).strip() if results else ""
     if not first.startswith("mx.google.com"):
+        return ""
+    first = re.sub(r'"(?:[^"\\]|\\.)*"', "", first)
+    while (shorter := re.sub(r"\([^()]*\)", "", first)) != first:
+        first = shorter
+    return first
+
+
+def _trusted(msg: EmailMessage, sender: str, domain: str) -> bool:
+    """Sent by the site itself: exactly its address (not just in the name), and signed by its domain, as Gmail
+    checked (DKIM)."""
+    addresses = getattr(msg["From"], "addresses", ()) if msg["From"] else ()
+    if len(addresses) != 1 or addresses[0].addr_spec.lower() != sender:
         return False
-    signers = (s.lower() for s in re.findall(r"dkim=pass\s+header\.i=@([\w.-]+)", first))
+    signers = (s.lower() for s in re.findall(r"dkim=pass\s+header\.i=@([\w.-]+)", gmail_results(msg)))
     return any(s == domain or s.endswith("." + domain) for s in signers)
 
 

@@ -165,6 +165,15 @@ def test_only_alerts_that_really_come_from_the_site(monkeypatch):
     assert len(email_alerts.fetch_linkedin(None, {}, imap=FakeIMAP([raw]))) == 2
 
 
+def test_an_address_in_gmails_comments_is_not_a_signature():
+    trick = '"x dkim=pass header.i=@linkedin.com y"@evil.example'
+    msg = email.message_from_bytes(
+        f"Authentication-Results: mx.google.com; dkim=fail header.i=@linkedin.com; spf=pass (google.com: domain of "
+        f"{trick} designates 1.2.3.4 as permitted sender) smtp.mailfrom={trick}\r\n"
+        f"From: <jobalerts-noreply@linkedin.com>\r\n\r\n".encode(), policy=email.policy.default)
+    assert not email_alerts._trusted(msg, "jobalerts-noreply@linkedin.com", "linkedin.com")
+
+
 def test_an_indeed_link_must_go_to_indeed():
     msg = load("indeed_match.eml")
     body = msg.get_body(("plain",))
