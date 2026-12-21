@@ -132,7 +132,17 @@ def test_the_page_hides_low_scores_behind_a_line():
     assert 'v-if="weakCount"' in INDEX and "showWeak = !showWeak" in INDEX
     # searching, or a minimum of your own, looks through every job
     assert 'this.tab === "nova" && !this.query && !this.minScore' in APP_JS
-    assert "(this.showWeak || !j.weak)" in APP_JS  # the triage goes through the same jobs
+    assert "&& !this.hidden(j))" in APP_JS  # the triage goes through the same jobs
+
+
+def test_the_page_hides_new_jobs_nobody_decided_on_for_two_weeks():
+    # 31 of the 40 applications with a date (21/12/2026) came within 14 days; the 9 later ones were all of jobs
+    # seen in the app's first four days
+    assert "const OLD_DAYS = 14;" in APP_JS
+    assert 'v-if="oldCount"' in INDEX and "showOld = !showOld" in INDEX
+    # a job that is weak and old waits behind the weak line only
+    assert "j.weak ? !this.showWeak : this.isOld(j) && !this.showOld" in APP_JS
+    assert "!weakCount && !oldCount" in INDEX  # "no jobs with these filters" only when nothing waits behind a line
 
 
 def test_the_page_can_stop_showing_a_company_and_undo_it():
@@ -149,6 +159,8 @@ def test_the_page_keeps_saved_jobs_that_closed_and_reminds_you():
 
 def test_the_new_texts_are_in_english_too():
     for text in ("1 vaga com pouco encaixe escondida", "{n} vagas com pouco encaixe escondidas", "Mostrar", "Esconder",
+                 "1 vaga por decidir há mais de 2 semanas escondida", "{n} vagas por decidir há mais de 2 semanas escondidas",
+                 "1 vaga por decidir há mais de 2 semanas na lista", "{n} vagas por decidir há mais de 2 semanas na lista",
                  "🚫 Não mostrar esta empresa", "As vagas da {company} deixam de aparecer.",
                  "Guardada há {n} dias: escrever a candidatura"):
         assert f'"{text}":' in APP_JS, text

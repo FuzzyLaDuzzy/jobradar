@@ -16,6 +16,9 @@ const FOLLOW_UP_DAYS = 7; // an application with no reply for this long gets the
 // under review with no email for this long goes to "No reply": 34 of the 37 answers that came (15/12/2026) came sooner
 const SILENT_DAYS = 30;
 const SAVED_DAYS = 3; // a job saved for this long without applying gets a reminder too
+// a new job seen this long ago and still not decided on waits behind a line: 31 of the 40 applications with a date
+// (21/12/2026) came sooner, and the 9 later ones were all of jobs seen in the app's first four days
+const OLD_DAYS = 14;
 const daysSince = (when) => Math.floor((Date.now() - Date.parse(when)) / 86400000);
 const THEME_KEY = "jobradar.theme"; // "light" or "dark"; none = follow the system (style.css)
 
@@ -216,6 +219,10 @@ const EN = {
   "{n} vagas com pouco encaixe escondidas": "{n} jobs with a low score hidden",
   "1 vaga com pouco encaixe na lista": "1 job with a low score in the list",
   "{n} vagas com pouco encaixe na lista": "{n} jobs with a low score in the list",
+  "1 vaga por decidir há mais de 2 semanas escondida": "1 job undecided for over 2 weeks hidden",
+  "{n} vagas por decidir há mais de 2 semanas escondidas": "{n} jobs undecided for over 2 weeks hidden",
+  "1 vaga por decidir há mais de 2 semanas na lista": "1 job undecided for over 2 weeks in the list",
+  "{n} vagas por decidir há mais de 2 semanas na lista": "{n} jobs undecided for over 2 weeks in the list",
   "Mostrar": "Show",
   "Esconder": "Hide",
   "🚫 Não mostrar esta empresa": "🚫 Don't show this company",
@@ -1013,6 +1020,7 @@ createApp({
       toast: "",
       toastAction: null, // the Undo of the message on screen, when it has one
       showWeak: false, // the new jobs with a low score (below scoring.WEAK), which wait behind a line
+      showOld: false, // the new jobs seen more than OLD_DAYS ago, behind a line of their own
       // ⚡ triage: the new jobs one at a time; history: what was decided, for Undo; dx: how far a finger dragged the card
       triage: { open: false, queue: [], index: 0, history: [], dir: "", dx: 0, startX: null },
       // Bliss, the assistant: job is the one the conversation is about ({uid, title}); area is for the first suggestion
@@ -1076,7 +1084,7 @@ createApp({
       const c = { todas: 0, nova: 0, guardada: 0, candidatei: 0, descartada: 0, cortadas: this.cut.length,
         respostas: this.mail.unsure.length + this.mail.conversations.reduce((n, c) => n + c.unseen, 0) }; // waiting for you
       for (const j of this.visible) {
-        if (this.showWeak || !(j.weak && j.status === "nova")) c[this.tabOf(j)]++;
+        if (!this.hidden(j)) c[this.tabOf(j)]++;
         if (!["descartada", "rejeitada"].includes(j.status)) c.todas++;
       }
       return c;
@@ -1092,8 +1100,12 @@ createApp({
     weakCount() {
       return this.tab === "nova" && !this.query && !this.minScore ? this.matching.filter((j) => j.weak).length : 0;
     },
+    // how many of the other new jobs were seen more than OLD_DAYS ago
+    oldCount() {
+      return this.tab === "nova" && !this.query && !this.minScore ? this.matching.filter((j) => !j.weak && this.isOld(j)).length : 0;
+    },
     filtered() {
-      return this.weakCount && !this.showWeak ? this.matching.filter((j) => !j.weak) : this.matching;
+      return this.weakCount || this.oldCount ? this.matching.filter((j) => !this.hidden(j)) : this.matching;
     },
     talk() {
       return this.mail.conversations.find((c) => c.job.uid === this.talkUid) || null;
@@ -1212,7 +1224,7 @@ createApp({
     },
     // the new jobs still to decide on, best first: what the ⚡ triage goes through
     triageJobs() {
-      return this.visible.filter((j) => j.status === "nova" && j.active && (this.showWeak || !j.weak))
+      return this.visible.filter((j) => j.status === "nova" && j.active && !this.hidden(j))
         .sort((a, b) => b.score - a.score);
     },
     triageJob() {
@@ -1571,6 +1583,13 @@ createApp({
       return days >= FOLLOW_UP_DAYS ? days : 0;
     },
 
+    isOld(j) {
+      return daysSince(j.first_seen) > OLD_DAYS;
+    },
+    // a new job that waits behind a line: a low score, or seen long ago (one that is both waits behind the weak line)
+    hidden(j) {
+      return j.status === "nova" && (j.weak ? !this.showWeak : this.isOld(j) && !this.showOld);
+    },
     savedDays(job) {
       if (job.status !== "guardada" || !job.active || !job.saved_at) return 0;
       const days = daysSince(job.saved_at);
@@ -2869,7 +2888,7 @@ createApp({
       if (window.matchMedia("(max-width: 720px)").matches) this.closeBliss();
       const switching = this.tab !== this.tabOf(job);
       this.tab = this.tabOf(job);
-      if (job.weak && job.status === "nova") this.showWeak = true;
+      if (this.hidden(job)) this[job.weak ? "showWeak" : "showOld"] = true;
       job.descOpen = true;
       // a new tab animates its list in, and the old tab's copy of the card stays until it has faded out
       setTimeout(() => {

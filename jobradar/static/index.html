@@ -256,10 +256,15 @@
                   : (weakCount === 1 ? t('1 vaga com pouco encaixe escondida') : t('{n} vagas com pouco encaixe escondidas', { n: weakCount })) }}
       <button type="button" class="btn ghost" @click="showWeak = !showWeak" :aria-pressed="showWeak">{{ showWeak ? t('Esconder') : t('Mostrar') }}</button>
     </p>
+    <p v-if="oldCount" class="weak-line muted small">
+      {{ showOld ? (oldCount === 1 ? t('1 vaga por decidir há mais de 2 semanas na lista') : t('{n} vagas por decidir há mais de 2 semanas na lista', { n: oldCount }))
+                 : (oldCount === 1 ? t('1 vaga por decidir há mais de 2 semanas escondida') : t('{n} vagas por decidir há mais de 2 semanas escondidas', { n: oldCount })) }}
+      <button type="button" class="btn ghost" @click="showOld = !showOld" :aria-pressed="showOld">{{ showOld ? t('Esconder') : t('Mostrar') }}</button>
+    </p>
     <div v-if="tab === 'candidatei' && stats[0].value" class="stats">
       <div v-for="(st, i) in stats" :key="st.label" class="stat" :style="{ '--i': i }"><b><count-up v-if="typeof st.value === 'number'" :value="st.value"></count-up><template v-else>{{ st.value }}</template></b><span>{{ st.label }}</span></div>
     </div>
-    <div v-if="!['cortadas', 'respostas'].includes(tab) && !loading && jobs.length && filtered.length === 0 && !weakCount" class="empty">
+    <div v-if="!['cortadas', 'respostas'].includes(tab) && !loading && jobs.length && filtered.length === 0 && !weakCount && !oldCount" class="empty">
       <h2>{{ t('Nenhuma vaga com estes filtros') }}</h2>
       <p>{{ t('Experimenta baixar o encaixe mínimo ou mudar de separador.') }}</p>
     </div>
