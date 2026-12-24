@@ -198,12 +198,13 @@ def cover_letter(job: dict, cfg: dict, client=None, language: str | None = None)
     return _generate(system, _prompt(job, cfg.get("profile") or {}, ask, cfg.get("search")), cfg, client)
 
 
-FOLLOW_UP_SYSTEM = """Escreves um email curto de seguimento (follow-up) para uma candidatura que ainda não teve resposta.
+REMIND = "lembra a candidatura e a data em que foi enviada"  # talk() replaces it once they exchanged emails
+FOLLOW_UP_SYSTEM = """Escreves um email curto de seguimento (follow-up) para uma candidatura à espera de resposta.
 
 Regras:
 """ + POSTING_LANGUAGE + """
-- Curto: assunto e 3 a 5 frases. Educado e direto: lembra a candidatura e a data em que foi enviada, diz numa frase porque o perfil encaixa na vaga e pergunta se há novidades sobre o processo.
-- Usa só factos do perfil do candidato. Nunca inventes experiência, contactos anteriores nem conversas que não aconteceram.
+- Curto: assunto e 3 a 5 frases. Educado e direto: """ + REMIND + """, diz numa frase porque o perfil encaixa na vaga e pergunta se há novidades sobre o processo. As datas por extenso ("14 de dezembro").
+- Usa só factos do perfil do candidato. Nunca inventes experiência, contactos anteriores nem conversas: só houve as que o pedido diz, e do que lá se escreveu só sabes o que o pedido diz.
 - Sem insistir nem pressionar: uma pergunta simples, e agradece a atenção.
 - Termina com a assinatura do perfil, tal como está; o que estiver entre parênteses retos fica para o candidato preencher.
 - Responde só com o email, em texto simples e sem markdown; a primeira linha é o assunto ("Subject: ..." ou "Assunto: ...").
@@ -211,11 +212,32 @@ Regras:
 """ + DATA_RULE
 
 
-def follow_up(job: dict, cfg: dict, client=None, language: str | None = None) -> str:
-    """The follow-up email for an application with no reply yet (the reminder on the card)."""
+_WROTE = {"pedido": "a pedir informação", "entrevista": "sobre uma entrevista"}
+
+
+def talk(mails: list[dict]) -> str:
+    """What the follow-up reminds the company of when you wrote last ("" otherwise). mails: the application's, oldest
+    first. Only dates and what kind of email it was: their words and names don't go to the AI."""
+    mails = [m for m in mails if m["kind"] not in ("recebida", "vista")]  # the automatic ones
+    if not mails or mails[-1]["direction"] != "out" or any(m["kind"] == "rejeicao" for m in mails):
+        return ""
+    yours = mails[-1]["sent_at"][:10]
+    asked = next((m for m in reversed(mails) if m["kind"] in _WROTE), None)
+    if asked:
+        day = asked["sent_at"][:10]
+        return (f"lembra que a empresa escreveu a {day} {_WROTE[asked['kind']]} e que o candidato respondeu "
+                + ("no mesmo dia" if day == yours else f"a {yours}"))
+    return f"lembra o email que o candidato enviou à empresa a {yours}, ainda sem resposta"
+
+
+def follow_up(job: dict, cfg: dict, client=None, language: str | None = None, mails: list[dict] = ()) -> str:
+    """The follow-up email for an application waiting for a reply (the reminder on the card)."""
     sent = (job.get("applied_at") or "")[:10] or "(data não registada)"
-    system, ask = _in_language(FOLLOW_UP_SYSTEM, f"Escreve o email de seguimento desta candidatura, enviada a {sent}.",
-                               language)
+    system, ask = FOLLOW_UP_SYSTEM, f"Escreve o email de seguimento desta candidatura, enviada a {sent}."
+    remind = talk(mails)
+    if remind:  # the rule is replaced, as in _in_language: a light model skips an exception to it
+        system, ask = system.replace(REMIND, remind), f"Escreve o email de seguimento desta candidatura: {remind}."
+    system, ask = _in_language(system, ask, language)
     return _generate(system, _prompt(job, cfg.get("profile") or {}, ask, cfg.get("search")), cfg, client)
 
 

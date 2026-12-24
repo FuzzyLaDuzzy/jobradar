@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi.testclient import TestClient
 
+from jobradar import message
 from jobradar.app import create_app
 from jobradar.db import Database
 from jobradar.models import Job
@@ -100,3 +101,44 @@ def test_follow_up_email(tmp_path, monkeypatch):
     assert "Escreve em inglês" in llm.calls[-1]["system"] and "Write the whole message in English" in str(llm.calls[-1]["messages"])
     assert tc.patch(f"/api/jobs/{uid}", json={"status": "oferta"}).json()["status"] == "oferta"
     assert tc.patch(f"/api/jobs/{uid}", json={"status": "contratado"}).status_code == 400
+
+
+def test_the_follow_up_knows_the_emails_you_exchanged(tmp_path, monkeypatch):
+    # a company asked questions, you answered the same day and heard nothing: not "I applied and got no reply"
+    (tmp_path / "config.yaml").write_text((ROOT / "config.example.yaml").read_text(encoding="utf-8")
+                                          .replace("provider: gemini", "provider: anthropic"), encoding="utf-8")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    llm = FakeLLM()
+    app = create_app(config_path=tmp_path / "config.yaml", db_path=tmp_path / "t.db", llm_client=llm)
+    tc = TestClient(app)
+    uid = tc.post("/api/jobs", json={"title": "QA Analyst", "company": "Uphold", "url": "https://x.pt/1"}).json()["uid"]
+    tc.patch(f"/api/jobs/{uid}", json={"status": "candidatei"})
+
+    def mail(day, direction, kind, sure=1):
+        app.state.db.add_reply({"id": f"{day}{direction}", "thread": "t", "job_uid": uid, "sure": sure, "seen": 1,
+                                "direction": direction, "sender": "rh@x.pt", "name": "Marta Segredo", "subject": "Assunto privado",
+                                "text": "Texto privado", "kind": kind, "sent_at": f"2026-12-{day}T09:00:00+00:00"})
+        tc.post(f"/api/jobs/{uid}/followup")
+        return str(llm.calls[-1]["messages"])
+
+    assert "enviada a" in mail(10, "in", "recebida")  # an automatic "we got it" isn't a talk
+    assert "enviada a" in mail(11, "in", "pedido")  # they wait for you: nothing to remind them of
+    assert "data em que foi enviada" in llm.calls[-1]["system"]
+    prompt = mail(12, "out", "")
+    talk = "lembra que a empresa escreveu a 2026-12-11 a pedir informação e que o candidato respondeu a 2026-12-12"
+    assert talk in prompt
+    # one rule instead of the other, and no date you applied: a light model skips an "unless", and wrote about the application
+    assert "enviada a" not in prompt and "data em que foi enviada" not in llm.calls[-1]["system"]
+    assert talk in llm.calls[-1]["system"]
+    assert "respondeu a 2026-12-12" in mail(13, "in", "recebida")  # still no real answer
+    # what the emails say, and who wrote them, never goes to the AI
+    assert not [word for word in ("privado", "Segredo", "rh@x.pt") if word in str(llm.calls)]
+    assert "enviada a" in mail(14, "in", "rejeicao")  # that talk is over
+
+
+def test_a_follow_up_after_your_own_email():
+    mails = [{"direction": "out", "kind": "", "sent_at": "2026-12-12T09:00:00+00:00"}]
+    talk = message.talk(mails)
+    assert talk == "lembra o email que o candidato enviou à empresa a 2026-12-12, ainda sem resposta"
+    asked = {"direction": "in", "kind": "pedido", "sent_at": "2026-12-12T08:00:00+00:00"}
+    assert message.talk([asked, *mails]).endswith("e que o candidato respondeu no mesmo dia")

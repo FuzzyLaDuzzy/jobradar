@@ -625,8 +625,9 @@ def create_app(
 
     @app.post("/api/jobs/{uid:path}/followup")
     def job_follow_up(uid: str, language: Literal["pt", "en"] | None = None):
-        """The follow-up email for an application with no reply yet; the language works as in the message."""
-        return ai_text(uid, lambda job, cfg, client: message.follow_up(job, cfg, client, language))
+        """The follow-up email for an application waiting for a reply; the language works as in the message."""
+        mails = [m for m in db.replies() if m["sure"] and m["job_uid"] == uid]
+        return ai_text(uid, lambda job, cfg, client: message.follow_up(job, cfg, client, language, mails))
 
     @app.post("/api/jobs/{uid:path}/interview")
     def job_interview(uid: str):
