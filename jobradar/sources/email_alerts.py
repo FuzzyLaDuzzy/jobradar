@@ -162,19 +162,19 @@ def _imap_date(day: date) -> str:
     return f"{day.day:02d}-{_MONTHS[day.month - 1]}-{day.year}"
 
 
-def _all_mail(box) -> str:
-    """Gmail's "All Mail", so an archived alert still counts. Its name depends on the account's language
-    ("[Gmail]/Todo o correio"), its All attribute doesn't. Not found: the inbox."""
+def folder(box, attribute: str) -> str | None:
+    """Gmail's folder with this attribute (\\All, \\Drafts): its name depends on the account's language
+    ("[Gmail]/Todo o correio"), the attribute doesn't."""
     try:
         _, folders = box.list()
     except (imaplib.IMAP4.error, AttributeError):
-        return "INBOX"
+        return None
     for line in folders or []:
         text = line.decode("utf-8", "replace") if isinstance(line, bytes) else str(line)
-        if r"\All" in text.split(")", 1)[0]:
+        if attribute in text.split(")", 1)[0]:
             name = text.rsplit(' "/" ', 1)[-1].strip()
             return name if name.startswith('"') else f'"{name}"'
-    return "INBOX"
+    return None
 
 
 def credentials() -> tuple[str, str]:
@@ -204,7 +204,7 @@ def mailbox(imap=None):
             # Google's answer isn't passed on: the message says what to do, and never shows the password
             raise RuntimeError(t("O Gmail recusou a palavra-passe de app: confirma-a no ⚙ → Chaves (precisa da "
                                  "verificação em dois passos).")) from None
-        box.select(_all_mail(box), readonly=True)
+        box.select(folder(box, r"\All") or "INBOX", readonly=True)  # All Mail: an archived email still counts
         yield box
     except OSError as exc:
         raise RuntimeError(t("Sem ligação ao Gmail.")) from exc

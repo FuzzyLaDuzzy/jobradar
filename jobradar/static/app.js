@@ -73,7 +73,7 @@ const KEY_GUIDES = [
   {
     key: "GMAIL_APP_PASSWORD", name: "Gmail: palavra-passe de app", url: "https://myaccount.google.com/apppasswords",
     site: "myaccount.google.com/apppasswords",
-    what: "Com ela, o JobRadar só lê: não envia, não apaga e não marca nada como lido.",
+    what: "Com ela, o JobRadar lê os emails e deixa nos rascunhos as respostas que mandares guardar. Não envia, não apaga e não marca nada como lido.",
     steps: [
       "Esta palavra-passe dá acesso ao email todo: fica só neste aparelho, e podes cancelá-la quando quiseres na página da Google onde a criaste.",
       "Liga a verificação em dois passos na tua conta Google.",
@@ -144,6 +144,7 @@ const EN = {
   "Sem descrição. Abre a vaga para ver os detalhes.": "No description. Open the job to see the details.",
   "Notas (ex.: enviei o CV a 30/10, contacto da recrutadora…)": "Notes (e.g. sent my CV on 30/10, the recruiter's contact…)",
   "A escrever…": "Writing…",
+  "A guardar…": "Keeping it…",
   "↻ Outra versão da mensagem": "↻ Another version of the message",
   "Licença MIT": "MIT License",
   "🧩 Ajustar o CV": "🧩 Tailor my CV",
@@ -511,14 +512,14 @@ const EN = {
     "Create job alerts on LinkedIn (Jobs → «Create alert») and on Indeed («Get new jobs by email»).",
   "Escreve aqui o endereço do Gmail onde esses emails chegam.": "Type here the Gmail address those emails reach.",
   "Gmail: palavra-passe de app": "Gmail: app password",
-  "Com ela, o JobRadar só lê: não envia, não apaga e não marca nada como lido.":
-    "With it, JobRadar only reads: it doesn't send, delete or mark anything as read.",
+  "Com ela, o JobRadar lê os emails e deixa nos rascunhos as respostas que mandares guardar. Não envia, não apaga e não marca nada como lido.":
+    "With it, JobRadar reads your emails and leaves the replies you ask it to keep in your drafts. It doesn't send, delete or mark anything as read.",
   "Esta palavra-passe dá acesso ao email todo: fica só neste aparelho, e podes cancelá-la quando quiseres na página da Google onde a criaste.":
     "This password gives access to all your email: it stays on this device, and you can cancel it at any time on the Google page where you created it.",
   "📬 Respostas": "📬 Replies",
   "Liga o Gmail para veres aqui as respostas": "Connect Gmail to see the replies here",
-  "O JobRadar junta as candidaturas que encontra no teu email, também as que fizeste fora daqui, e diz-te o que as empresas responderam. Só lê: não envia, não apaga e não marca nada como lido.":
-    "JobRadar gathers the applications it finds in your email, also the ones you made elsewhere, and tells you what the companies answered. It only reads: it doesn't send, delete or mark anything as read.",
+  "O JobRadar junta as candidaturas que encontra no teu email, também as que fizeste fora daqui, e diz-te o que as empresas responderam. Não envia, não apaga e não marca nada como lido.":
+    "JobRadar gathers the applications it finds in your email, also the ones you made elsewhere, and tells you what the companies answered. It doesn't send, delete or mark anything as read.",
   "O teu email": "Your email",
   "Encontrada no teu email": "Found in your email",
   "Em análise": "Under review",
@@ -552,6 +553,18 @@ const EN = {
   "Escolhe uma conversa.": "Choose a conversation.",
   "Voltar às conversas": "Back to the conversations",
   "Responder no Gmail": "Reply in Gmail",
+  "A tua resposta": "Your reply",
+  "Escreve a resposta, ou só uma ideia («sexta às 15h») para a IA escrever por ti": "Write your reply, or just an idea (“Friday at 3 pm”) for the AI to write it",
+  "Escreve outra vez à empresa, ou deixa a IA escrever o seguimento": "Write to the company again, or let the AI write the follow-up",
+  "Se pedires à IA, ela lê só este email.": "If you ask the AI, it reads only this email.",
+  "A IA não lê estes emails: só recebe as datas.": "The AI doesn't read these emails: it only gets the dates.",
+  "Nada é enviado daqui: revês e envias no Gmail.": "Nothing is sent from here: you check it and send it in Gmail.",
+  "Repor o que escrevi": "Bring back what I wrote",
+  "Escrever com a IA": "Write with AI",
+  "Guardar nos rascunhos": "Keep in drafts",
+  "Está nos rascunhos do Gmail, para {to}.": "It's in Gmail's drafts, for {to}.",
+  "Rever e enviar": "Check and send",
+  "Falta preencheres o que está entre [parênteses retos].": "What is in [square brackets] is still for you to fill in.",
   "Emails": "Emails",
   "Tu": "You",
   "O que diz este email": "What this email says",
@@ -956,6 +969,7 @@ createApp({
       mail: { connected: false, conversations: [], unsure: [], jobs: [], last: null },
       mailBusy: false,
       talkUid: "",
+      answers: {}, // by application: { text, before, busy, to, error }, so a reply stays with its company
       mailFilter: "todas",
       jobName: "",
       pagesSeen: 0,
@@ -1108,6 +1122,13 @@ createApp({
     },
     filtered() {
       return this.weakCount || this.oldCount ? this.matching.filter((j) => !this.hidden(j)) : this.matching;
+    },
+    // the reply being written in the open conversation, and the email it answers
+    answer() {
+      return this.answers[this.talkUid];
+    },
+    answered() {
+      return this.talk?.mails.find((m) => m.id === this.talk.answer);
     },
     talk() {
       return this.mail.conversations.find((c) => c.job.uid === this.talkUid) || null;
@@ -1922,6 +1943,7 @@ createApp({
 
     async openTalk(c) {
       this.jobName = "";
+      this.answers[c.job.uid] ??= { text: "", before: "", busy: "", to: "", error: "" };
       this.talkUid = c.job.uid;
       this.$nextTick(() => {
         const box = this.$refs.chatMails;
@@ -1934,6 +1956,27 @@ createApp({
       } catch {
         /* it stays as unread */
       }
+    },
+
+    // `answer` is read once: you may open another conversation while the AI writes
+    async sendAnswer(busy, path, done) {
+      const answer = this.answer;
+      Object.assign(answer, { busy, to: "", error: "" });
+      try {
+        done(answer, await this.api(path, { method: "POST", body: JSON.stringify({ job_uid: this.talkUid, text: answer.text }) }));
+      } catch (e) {
+        answer.error = e.message;
+      } finally {
+        answer.busy = "";
+      }
+    },
+
+    writeAnswer() {
+      return this.sendAnswer("write", "/api/replies/write", (answer, { text }) => Object.assign(answer, { before: answer.text, text }));
+    },
+
+    keepDraft() {
+      return this.sendAnswer("keep", "/api/replies/draft", (answer, { to }) => Object.assign(answer, { text: "", before: "", to }));
     },
 
     // whose an email is, what it says, or that it isn't about an application

@@ -1,8 +1,10 @@
 """📬 Replies: every application your Gmail tells of, and what each company answered.
 
 Read-only, with the same app password as the job alerts (sources/email_alerts.py): nothing is sent, moved, deleted
-or marked as read. Each check reads who the last emails are from and their subjects, opens only the ones that may be
-about an application, and keeps only those, in jobradar.db. It all happens on this computer: no email goes to the AI.
+or marked as read. The one thing it writes is the reply you ask it to keep: a draft in Gmail (draft), which you send
+from there. Each check reads who the last emails are from and their subjects, opens only the ones that may be about an
+application, and keeps only those, in jobradar.db. It happens on this computer: the AI only reads the email you ask it
+to answer (message.reply).
 
 mail_job.py reads the company and the job each email names. The email joins that application; one JobRadar didn't know
 is added (source "email"), with the date of its first email. Only for a sender Gmail checked: the company's own
@@ -20,8 +22,9 @@ import imaplib
 import logging
 import re
 from datetime import date, datetime, timedelta, timezone
+from email.headerregistry import Address
 from email.message import EmailMessage
-from email.utils import parsedate_to_datetime
+from email.utils import format_datetime, parsedate_to_datetime
 from urllib.parse import urlsplit
 
 from .db import APPLIED, Database
@@ -413,7 +416,9 @@ def _window(db: Database, jobs: list[dict]) -> int:
 def _headings(box, days: int, known: set[str]) -> list[dict]:
     """The emails of the last days that may be about an application, the oldest first, without their text."""
     me = email_alerts.credentials()[0].lower()
-    _, found = box.search(None, "SINCE", email_alerts._imap_date(date.today() - timedelta(days=days)))
+    # All Mail has your drafts too, and Gmail doesn't give them IMAP's flag: only its own search leaves them out
+    _, found = box.search(None, "X-GM-RAW", '"-in:draft"',
+                          "SINCE", email_alerts._imap_date(date.today() - timedelta(days=days)))
     nums = [n.decode() for n in (found[0] or b"").split()]
     mails = []
     for start in range(0, len(nums), BATCH):
@@ -514,6 +519,60 @@ def correct(db: Database, reply_id: str, job_uid: str | None = None, kind: str |
     return True
 
 
+# --- a reply, left in Gmail's drafts ------------------------------------------------------------------------------
+
+def answerable(mails: list[dict]) -> dict | None:
+    """The email a reply answers: the conversation's last one that isn't from an automatic address (yours: you write
+    again to the same people). None when there is no one to write to."""
+    return next((m for m in reversed(mails) if m["direction"] == "out" or not _ROBOT.search(m["sender"].split("@")[0])), None)
+
+
+def _answer(original: EmailMessage, yours: bool, text: str) -> EmailMessage:
+    """The email that answers this one (its headers), in the same Gmail conversation."""
+    me = email_alerts.credentials()[0]
+    header = original["To"] if yours else original["Reply-To"] or original["From"]
+    to = [Address(username=a.username, domain=a.domain) for a in getattr(header, "addresses", ())
+          if a.domain and a.addr_spec.lower() != me.lower()]
+    if not to:
+        raise ValueError("no one to write to")
+    subject = " ".join(str(original["Subject"] or "").split())
+    ids = [re.findall(r"<[^<>\s]+>", str(original[name] or "")) for name in ("References", "Message-ID")]
+    msg = EmailMessage()
+    msg["From"], msg["To"] = me, to
+    msg["Subject"] = subject if re.match(r"re:", subject, re.I) else f"Re: {subject}".strip()
+    msg["Date"] = format_datetime(datetime.now(timezone.utc))
+    if ids[1]:
+        msg["In-Reply-To"] = ids[1][0]
+        msg["References"] = " ".join(ids[0][-10:] + ids[1][:1])  # the last ones are enough to find the conversation
+    msg.set_content(text)
+    return msg
+
+
+def draft(mail: dict, text: str) -> str:
+    """Leaves the reply to this email in Gmail's drafts, for you to check and send there; returns who it is for. The
+    mailbox is still open read-only: APPEND adds the draft, and nothing here can send, change or delete an email.
+    SourceSkipped without Gmail's keys, RuntimeError (with a message for the page) when it couldn't be kept."""
+    try:
+        with email_alerts.mailbox() as box:
+            _, found = box.search(None, "X-GM-MSGID", str(int(mail["id"], 16)))
+            nums = (found[0] or b"").split()
+            if not nums:
+                raise RuntimeError(t("Este email já não está no teu Gmail."))
+            [(_, raw)] = _parts(box.fetch(nums[0].decode(), "(BODY.PEEK[HEADER.FIELDS (FROM REPLY-TO TO SUBJECT "
+                                                            "MESSAGE-ID REFERENCES)])")[1])
+            msg = _answer(_parse(raw), mail["direction"] == "out", text)
+            drafts = email_alerts.folder(box, r"\Drafts")
+            # without a folder, imaplib would leave it in the inbox. No line limit: Python writes a longer Message-ID
+            # as an encoded word, which matches no conversation
+            kept = drafts and box.append(drafts, r"(\Draft)", None, msg.as_bytes(
+                policy=email.policy.SMTP.clone(max_line_length=None)))[0] == "OK"
+    except (imaplib.IMAP4.error, ValueError) as exc:
+        raise RuntimeError(t("Não foi possível guardar o rascunho no Gmail. Responde lá diretamente.")) from exc
+    if not kept:
+        raise RuntimeError(t("Não foi possível guardar o rascunho no Gmail. Responde lá diretamente."))
+    return ", ".join(a.addr_spec for a in msg["To"].addresses)
+
+
 # --- for the page and the notification ----------------------------------------------------------------------------
 
 def kind_label(kind: str) -> str:
@@ -547,7 +606,7 @@ def conversations(db: Database) -> dict:
         job = db.get(uid)
         if job:
             found.append({"job": {k: job[k] for k in ("uid", "title", "company", "status", "url", "applied_at", "source", "untitled")},
-                          "mails": mails, "unseen": sum(m["direction"] == "in" and not m["seen"] for m in mails),
+                          "mails": mails, "answer": (answerable(mails) or {}).get("id"), "unseen": sum(m["direction"] == "in" and not m["seen"] for m in mails),
                           **_suggest(mails, job)})
     found.sort(key=lambda c: c["mails"][-1]["sent_at"], reverse=True)
     return {"conversations": found, "unsure": unsure, "last": db.last_run("replies")}

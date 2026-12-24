@@ -75,6 +75,14 @@
       state.mails.filter((m) => m.job_uid === body.job_uid).forEach((m) => (m.seen = 1));
       return json({ ok: true });
     }
+    if (key === "POST /api/replies/write" || key === "POST /api/replies/draft") {
+      const talk = replies().conversations.find((c) => c.job.uid === body.job_uid);
+      if (!talk) return fail(404, L("Email não encontrado", "Email not found"));
+      if (path.endsWith("/draft")) return json({ to: talk.mails.find((m) => m.direction === "in").sender });
+      await wait(500 + Math.random() * 500);
+      const yours = talk.mails.find((m) => m.id === talk.answer).direction === "out"; // then it's a follow-up, under the same subject
+      return json({ text: yours ? write("followup", findJob(body.job_uid), null).replace(/^.*\n+/, "") : answerMail(body.text) });
+    }
     if (key === "POST /api/replies/title") return fail(404, L("Vaga não encontrada", "Job not found"));
     if (method === "PATCH" && path.startsWith("/api/replies/")) return fixMail(decodeURIComponent(path.slice(13)), body);
     if (key === "GET /api/pages") return json(state.pages);
@@ -190,11 +198,16 @@
       const target = { rejeicao: ["rejeitada", ["candidatei", "entrevista"]], entrevista: ["entrevista", ["candidatei"]] }[stands];
       const suggest = target && target[1].includes(job.status) ? target[0] : null;
       return { job: { uid: job.uid, title: job.title, company: job.company, status: job.status, url: job.url, applied_at: job.applied_at,
-        source: job.source, untitled: false }, mails, unseen: mails.filter((m) => m.direction === "in" && !m.seen).length,
+        source: job.source, untitled: false }, mails, answer: mails[mails.length - 1].id, unseen: mails.filter((m) => m.direction === "in" && !m.seen).length,
         suggest, named: !!suggest, outcome: suggest ? stands : yours || stands };
     }).filter(Boolean).sort((a, b) => (a.mails[a.mails.length - 1].sent_at < b.mails[b.mails.length - 1].sent_at ? 1 : -1));
     return { conversations, unsure: [], connected: true, last: { status: "ok", finished_at: ago(0, new Date().getUTCHours() - 1) },
       jobs: applied.map((j) => ({ uid: j.uid, title: j.title, company: j.company })) };
+  }
+  function answerMail(notes) { // message.reply: what you typed, or the choice left to you
+    const said = String(notes || "").trim();
+    return L(`Olá,\n\nObrigado pelo contacto. ${said ? said[0].toUpperCase() + said.slice(1) + "." : "Para uma conversa, tenho disponibilidade [dia e hora]."}\n\nCom os melhores cumprimentos,\n${me()}`,
+      `Hello,\n\nThank you for getting in touch. ${said ? said[0].toUpperCase() + said.slice(1) + "." : "For a call, I'm available [day and time]."}\n\nBest regards,\n${me()}`);
   }
   function fixMail(id, change) {
     const m = (state.mails || []).find((x) => x.id === id);

@@ -253,6 +253,20 @@ class SeenBody(BaseModel):
     job_uid: str = Field(max_length=300)
 
 
+class DraftBody(BaseModel):
+    """Your reply to a company, for Gmail's drafts."""
+
+    job_uid: str = Field(max_length=300)
+    text: str = Field(max_length=20_000, pattern=r"\S")
+
+
+class WriteBody(BaseModel):
+    """What you had typed when you asked the AI to write the reply."""
+
+    job_uid: str = Field(max_length=300)
+    text: str = Field("", max_length=20_000)
+
+
 class CompanyBody(BaseModel):
     company: str = Field(min_length=1, max_length=200)
 
@@ -423,6 +437,25 @@ def create_app(
         db.update(job["uid"], title=body.title.strip())
         return {"ok": True}
 
+    def email_to_answer(uid: str) -> tuple[list[dict], dict]:
+        """An application's emails, and the one a reply answers."""
+        mails = [m for m in db.replies() if m["sure"] and m["job_uid"] == uid]
+        mail = replies.answerable(mails)
+        if mail is None:
+            raise HTTPException(404, t("Email não encontrado"))
+        return mails, mail
+
+    @app.post("/api/replies/draft")
+    def keep_draft(body: DraftBody):
+        """Leaves your reply in Gmail's drafts; you send it from there."""
+        _, mail = email_to_answer(body.job_uid)
+        try:
+            return {"to": replies.draft(mail, body.text)}
+        except SourceSkipped as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
+
     @app.patch("/api/replies/{reply_id}")
     def correct_reply(reply_id: str, body: ReplyBody):
         if body.kind is not None and body.kind not in replies.KINDS:
@@ -432,6 +465,17 @@ def create_app(
         if not replies.correct(db, reply_id, body.job_uid, body.kind, body.ignored):
             raise HTTPException(404, t("Email não encontrado"))
         return {"ok": True}
+
+    @app.post("/api/replies/write")
+    def write_reply(body: WriteBody):
+        """The AI's draft for the reply box, in the email's language. It reads that email and no other; when the last
+        one is yours, it reads none and writes the follow-up."""
+        mails, mail = email_to_answer(body.job_uid)
+        language = bliss._language_of(f"{mail['subject']} {mail['text']}", i18n.language)
+        if mail["direction"] == "in":
+            return ai_text(body.job_uid, lambda job, cfg, client: message.reply(job, cfg, client, mail, language, body.text))
+        found = ai_text(body.job_uid, lambda job, cfg, client: message.follow_up(job, cfg, client, language, mails, body.text))
+        return {"text": re.sub(r"\A\s*(?:Assunto|Subject):[^\n]*\n+", "", found["text"])}  # the conversation has its own
 
     @app.get("/api/cut")
     def cut_jobs():

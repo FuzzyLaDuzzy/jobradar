@@ -109,3 +109,16 @@ def test_the_demo_cuts_the_jobs_over_the_years_limit():
     assert {c["category"] for c in cut_now} >= {"título sénior", "anos de experiência"}  # in Portuguese too
     assert {c["reason"] for c in got["english"]} >= {"senior title (senior)", "years of experience (2)"}
     assert len(cut_after) == len(cut) and len(after) == len(jobs) + 3  # no limit: they're back (and 3 new ones)
+
+
+def test_the_demo_writes_a_reply_and_keeps_it():
+    got = ask_demo("""
+        const out = [];
+        for (const c of (await ask("GET", "/api/replies")).conversations) {
+          const mail = c.mails.find((m) => m.id === c.answer);
+          const { text } = await ask("POST", "/api/replies/write", { job_uid: c.job.uid, text: "" });
+          out.push([mail.direction, text, (await ask("POST", "/api/replies/draft", { job_uid: c.job.uid, text })).to]);
+        }
+        console.log(JSON.stringify(out));""")
+    assert {direction for direction, _, _ in got} == {"in", "out"}  # an answer, and a follow-up to your own email
+    assert all(text and not text.startswith("Assunto") and "@" in to for _, text, to in got)

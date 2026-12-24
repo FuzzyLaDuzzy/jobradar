@@ -873,6 +873,16 @@ details[open] > summary::before { transform: rotate(45deg); }
 .mails .kind.rejeicao { color: var(--danger); font-weight: 600; }
 .mails .kind.pedido { color: var(--warn); font-weight: 600; }
 .mails .kind.silent { color: var(--muted); }
+.chat-reply { padding: 10px 14px; border-top: 1px solid var(--border); }
+.chat-reply textarea {
+  display: block; width: 100%; min-height: 62px; max-height: 170px; field-sizing: content; resize: vertical; padding: 10px 12px; font: inherit;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.chat-reply-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.chat-reply-foot span { flex: 1 1 220px; }
+.chat-reply p { margin: 8px 0 0; font-size: 14px; }
+.reply-error { color: var(--danger); }
+.reply-choose { color: var(--warn); }
 .chat-suggest { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: var(--surface-2); }
 @media (max-width: 720px) {
   .chat { grid-template-columns: 1fr; }

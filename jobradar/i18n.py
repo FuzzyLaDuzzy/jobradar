@@ -14,6 +14,9 @@ language = "pt"
 EN = {
     # replies.py and notify.py
     "O Gmail não respondeu como esperado. Tenta daqui a pouco.": "Gmail didn't answer as expected. Try again in a while.",
+    "Este email já não está no teu Gmail.": "This email is no longer in your Gmail.",
+    "Não foi possível guardar o rascunho no Gmail. Responde lá diretamente.":
+        "Couldn't keep the draft in Gmail. Reply there directly.",
     "candidatura recebida": "application received",
     "candidatura vista": "application viewed",
     "Candidatura espontânea": "Spontaneous application",

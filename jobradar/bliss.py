@@ -25,8 +25,8 @@ com uma chave de IA, uma avaliação da IA). Guarda o estado de cada candidatura
 entrevista, oferta, rejeitada, descartada), lembra o seguimento ao fim de 7 dias e escreve mensagens de
 candidatura. Tem a ⚡ Triagem rápida (as vagas novas uma a uma), o 📊 Mercado (as competências mais pedidas),
 o 👤 Perfil (lido do CV) e funciona em português e em inglês. Com o Gmail ligado (opcional), o separador
-📬 Respostas junta os emails das empresas às candidaturas; esses emails só se leem no aparelho da pessoa,
-por isso não os vês.
+📬 Respostas junta os emails das empresas às candidaturas e tem uma caixa para lhes responder: a resposta fica
+nos rascunhos do Gmail, onde a pessoa a revê e envia. Tu não vês esses emails.
 
 Foi criado por Flávio Silva, que fez o mestrado (MSc) em Engenharia Informática na Universidade do Minho,
 com uma tese sobre qualidade de dados. Também criou o dqvouch (github.com/FuzzyLaDuzzy/dqvouch), uma

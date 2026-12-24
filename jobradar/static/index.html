@@ -160,7 +160,7 @@
     <section v-else-if="tab === 'respostas'" class="mails">
       <div v-if="!mail.connected" class="empty">
         <h2>{{ t('Liga o Gmail para veres aqui as respostas') }}</h2>
-        <p>{{ t('O JobRadar junta as candidaturas que encontra no teu email, também as que fizeste fora daqui, e diz-te o que as empresas responderam. Só lê: não envia, não apaga e não marca nada como lido.') }}</p>
+        <p>{{ t('O JobRadar junta as candidaturas que encontra no teu email, também as que fizeste fora daqui, e diz-te o que as empresas responderam. Não envia, não apaga e não marca nada como lido.') }}</p>
         <button class="btn primary" @click="openKeys()">🔑 {{ t('Ligar o Gmail') }}</button>
       </div>
       <template v-else>
@@ -243,6 +243,24 @@
                 <template v-if="!talk.named">{{ t('O email não diz o nome desta vaga: confirma que é dela.') }}</template></span>
               <button class="btn primary" @click="acceptSuggestion">{{ talk.suggest === 'rejeitada' ? t('Marcar como rejeitada') : t('Marcar como entrevista') }}</button>
             </div>
+            <!-- your reply, which goes to Gmail's drafts: nothing is sent from here -->
+            <form v-if="answered && answer" class="chat-reply" @submit.prevent="keepDraft">
+              <textarea v-model="answer.text" rows="2" maxlength="20000" :readonly="!!answer.busy" :aria-label="t('A tua resposta')" @input="answer.to = ''"
+                        :placeholder="answered.direction === 'in' ? t('Escreve a resposta, ou só uma ideia («sexta às 15h») para a IA escrever por ti') : t('Escreve outra vez à empresa, ou deixa a IA escrever o seguimento')"></textarea>
+              <div class="chat-reply-foot">
+                <span class="muted small">{{ answered.direction === 'in' ? t('Se pedires à IA, ela lê só este email.') : t('A IA não lê estes emails: só recebe as datas.') }}
+                  {{ t('Nada é enviado daqui: revês e envias no Gmail.') }}</span>
+                <button v-if="answer.before" type="button" class="btn ghost" :disabled="!!answer.busy" @click="answer.text = answer.before; answer.before = ''">{{ t('Repor o que escrevi') }}</button>
+                <button type="button" class="btn" :disabled="!!answer.busy" @click="writeAnswer">✨ {{ answer.busy === 'write' ? t('A escrever…') : t('Escrever com a IA') }}</button>
+                <button class="btn primary" :disabled="!!answer.busy || !answer.text.trim()">{{ answer.busy === 'keep' ? t('A guardar…') : t('Guardar nos rascunhos') }}</button>
+              </div>
+              <div role="status">
+                <p v-if="answer.error" class="reply-error">{{ answer.error }}</p>
+                <p v-else-if="answer.to" class="reply-kept">✓ {{ t('Está nos rascunhos do Gmail, para {to}.', { to: answer.to }) }}
+                  <a :href="gmailLink(talk.mails[talk.mails.length - 1])" target="_blank" rel="noopener">{{ t('Rever e enviar') }}</a></p>
+                <p v-else-if="/\[[^\]]+\]/.test(answer.text)" class="reply-choose">{{ t('Falta preencheres o que está entre [parênteses retos].') }}</p>
+              </div>
+            </form>
           </div>
         </div>
       </template>
