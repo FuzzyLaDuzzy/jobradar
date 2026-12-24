@@ -276,6 +276,20 @@ def reply(job: dict, cfg: dict, client, mail: dict, language: str, notes: str = 
     return _generate(system, _prompt(job, cfg.get("profile") or {}, ask, cfg.get("search")), cfg, client)
 
 
+REWRITE_SYSTEM = """Passas para outra língua um email que o candidato já escreveu e reviu.
+
+Regras:
+- Mantém o conteúdo todo, pela mesma ordem e com o mesmo tamanho: não acrescentas, não tiras e não respondes a nada.
+- A saudação e a despedida ficam naturais na língua nova, com o mesmo tratamento (tu ou formal).
+- Nomes, links, números e a assinatura ficam iguais. O que está entre [parênteses retos] continua entre parênteses retos, traduzido.
+- Responde só com o texto do email, em texto simples e sem markdown."""
+
+
+def rewrite(cfg: dict, client, text: str, language: str) -> str:
+    """The reply box's text in the other language, and nothing else: the AI gets neither the email nor the profile."""
+    return _generate(REWRITE_SYSTEM, f"<texto>\n{text.strip()}\n</texto>\n\n{REPLY_WRITE_IN[language]}", cfg, client)
+
+
 def interview(job: dict, cfg: dict, client=None) -> str:
     prompt = _prompt(job, cfg.get("profile") or {}, "Prepara-me para a entrevista desta vaga.", cfg.get("search"))
     language, *sections = INTERVIEW_LANGUAGES[i18n.language]

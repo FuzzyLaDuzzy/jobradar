@@ -265,6 +265,8 @@ class WriteBody(BaseModel):
 
     job_uid: str = Field(max_length=300)
     text: str = Field("", max_length=20_000)
+    language: Literal["pt", "en"] | None = None  # by default, the email's
+    rewrite: bool = False  # the "Rewrite in…" button: the same text in the other language
 
 
 class CompanyBody(BaseModel):
@@ -471,11 +473,18 @@ def create_app(
         """The AI's draft for the reply box, in the email's language. It reads that email and no other; when the last
         one is yours, it reads none and writes the follow-up."""
         mails, mail = email_to_answer(body.job_uid)
-        language = bliss._language_of(f"{mail['subject']} {mail['text']}", i18n.language)
+        # how it starts says it: a company's legal footer in English is often longer than its Portuguese message
+        start = " ".join(mail["text"].split()[:25])
+        language = body.language or bliss._language_of(start, bliss._language_of(mail["text"], i18n.language))
+        if body.rewrite:
+            found = ai_text(body.job_uid, lambda job, cfg, client: message.rewrite(cfg, client, body.text, language))
+            return {**found, "language": language}
         if mail["direction"] == "in":
-            return ai_text(body.job_uid, lambda job, cfg, client: message.reply(job, cfg, client, mail, language, body.text))
+            found = ai_text(body.job_uid, lambda job, cfg, client: message.reply(job, cfg, client, mail, language, body.text))
+            return {**found, "language": language}
         found = ai_text(body.job_uid, lambda job, cfg, client: message.follow_up(job, cfg, client, language, mails, body.text))
-        return {"text": re.sub(r"\A\s*(?:Assunto|Subject):[^\n]*\n+", "", found["text"])}  # the conversation has its own
+        # the conversation has its own subject
+        return {"text": re.sub(r"\A\s*(?:Assunto|Subject):[^\n]*\n+", "", found["text"]), "language": language}
 
     @app.get("/api/cut")
     def cut_jobs():

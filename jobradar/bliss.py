@@ -131,10 +131,12 @@ ANSWER_IN = {"en": 'Write the "text" of your answer in English.',
              "pt": 'Escreve o "text" da resposta em português europeu.'}
 _PT_WORDS = {"que", "não", "nao", "quero", "vaga", "vagas", "tenho", "porque", "devo", "uma", "para", "como", "onde",
              "qual", "quais", "estou", "posso", "fazer", "trabalho", "emprego", "olá", "ola", "obrigado", "sim", "meu",
-             "minha", "os", "da", "dos", "das", "no", "na", "com", "mais", "isto", "esta", "este", "procura"}
+             "minha", "os", "da", "dos", "das", "no", "na", "com", "mais", "isto", "esta", "este", "procura",
+             "o", "de", "em", "um", "ao", "pelo", "pela", "se", "seu", "sua", "teu", "tua", "obrigada", "bom", "boa"}
 _EN_WORDS = {"the", "which", "what", "why", "how", "should", "i", "my", "me", "job", "jobs", "want", "find", "can",
              "you", "is", "are", "does", "first", "few", "new", "where", "please", "thanks", "hi", "hello", "of",
-             "for", "with", "this", "these", "look", "search", "work"}
+             "for", "with", "this", "these", "look", "search", "work",
+             "and", "to", "in", "on", "it", "an", "be", "have", "will", "not", "we", "our", "your", "thank", "dear"}
 
 
 def _language_of(text: str, default: str) -> str:

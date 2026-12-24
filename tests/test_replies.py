@@ -817,7 +817,7 @@ def test_the_ai_reads_only_the_email_it_answers(writer, gmail):
     writer.post("/api/replies/check")
     assert not writer.llm.calls  # reading Gmail asks the AI nothing
     answer = writer.post("/api/replies/write", json={"job_uid": uid, "text": "quinta às 15h"})
-    assert answer.json() == {"text": writer.llm.text}
+    assert answer.json() == {"text": writer.llm.text, "language": "pt"}
     [call] = writer.llm.calls
     prompt = str(call["messages"][0]["content"])
     assert "Tens disponibilidade para uma chamada?" in prompt and "Uma pergunta" in prompt and "Marta" in prompt
@@ -851,3 +851,29 @@ def test_after_your_own_email_the_ai_writes_the_follow_up_without_reading_any(wr
     prompt = str(writer.llm.calls[0])
     assert "o candidato respondeu a" in prompt and "volto a estar disponível dia 4" in prompt
     assert "Segredo meu" not in prompt and "portefólio?" not in prompt
+
+
+def test_an_english_footer_does_not_make_a_portuguese_email_english(writer, gmail):
+    footer = "This message is for the designated recipient only and may contain privileged information. If you have " \
+             "received it in error, please notify the sender and delete the original. Any other use of this email is " \
+             "prohibited. Where allowed by law, the use of this address is subject to our terms. " * 3
+    uid = apply(writer.db, "Acme Software")
+    gmail((mail("rh@acmesoftware.pt", "RE: [External] Application", "Bom dia Ana,\n\nObrigada pelo teu interesse. Ainda "
+                f"queres fazer parte da equipa em janeiro?\n\nMarta\n\n{footer}"), 7))
+    writer.post("/api/replies/check")
+    assert writer.post("/api/replies/write", json={"job_uid": uid}).json()["language"] == "pt"
+
+
+def test_you_can_have_the_reply_in_the_other_language(writer, gmail):
+    uid = apply(writer.db, "Acme Software")
+    gmail((mail("rh@acmesoftware.pt", "Your application", "Could you please send us your availability for a call?"), 7))
+    writer.post("/api/replies/check")
+    draft = "Hi Marta, I can talk on [day]."
+    answer = writer.post("/api/replies/write", json={"job_uid": uid, "text": draft, "language": "pt", "rewrite": True}).json()
+    # only your text goes: with the email there too, the real model answered it again, with a paragraph you had taken out
+    prompt = writer.llm.calls[0]["messages"][0]["content"]
+    assert answer["language"] == "pt" and draft in prompt and "português europeu" in prompt
+    assert "your availability" not in prompt and "<perfil>" not in prompt and "<vaga>" not in prompt
+    writer.post("/api/replies/write", json={"job_uid": uid, "text": "sexta", "language": "pt"})  # another version stays in it
+    assert "Escreve em português" in writer.llm.calls[1]["system"] and "your availability" in writer.llm.calls[1]["messages"][0]["content"]
+    assert writer.post("/api/replies/write", json={"job_uid": uid, "language": "fr"}).status_code == 422

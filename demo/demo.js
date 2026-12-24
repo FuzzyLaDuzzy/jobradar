@@ -81,7 +81,8 @@
       if (path.endsWith("/draft")) return json({ to: talk.mails.find((m) => m.direction === "in").sender });
       await wait(500 + Math.random() * 500);
       const yours = talk.mails.find((m) => m.id === talk.answer).direction === "out"; // then it's a follow-up, under the same subject
-      return json({ text: yours ? write("followup", findJob(body.job_uid), null).replace(/^.*\n+/, "") : answerMail(body.text) });
+      const language = body.language || state.language;
+      return json({ text: yours ? write("followup", findJob(body.job_uid), language).replace(/^.*\n+/, "") : answerMail(body.text, language), language });
     }
     if (key === "POST /api/replies/title") return fail(404, L("Vaga não encontrada", "Job not found"));
     if (method === "PATCH" && path.startsWith("/api/replies/")) return fixMail(decodeURIComponent(path.slice(13)), body);
@@ -204,9 +205,10 @@
     return { conversations, unsure: [], connected: true, last: { status: "ok", finished_at: ago(0, new Date().getUTCHours() - 1) },
       jobs: applied.map((j) => ({ uid: j.uid, title: j.title, company: j.company })) };
   }
-  function answerMail(notes) { // message.reply: what you typed, or the choice left to you
-    const said = String(notes || "").trim();
-    return L(`Olá,\n\nObrigado pelo contacto. ${said ? said[0].toUpperCase() + said.slice(1) + "." : "Para uma conversa, tenho disponibilidade [dia e hora]."}\n\nCom os melhores cumprimentos,\n${me()}`,
+  function answerMail(notes, language) { // message.reply: what you typed, or the choice left to you
+    const said = /\n/.test(notes) ? "" : String(notes || "").trim(); // a whole email is the draft being rewritten
+    const pick = (pt, en) => (language === "pt" ? pt : en);
+    return pick(`Olá,\n\nObrigado pelo contacto. ${said ? said[0].toUpperCase() + said.slice(1) + "." : "Para uma conversa, tenho disponibilidade [dia e hora]."}\n\nCom os melhores cumprimentos,\n${me()}`,
       `Hello,\n\nThank you for getting in touch. ${said ? said[0].toUpperCase() + said.slice(1) + "." : "For a call, I'm available [day and time]."}\n\nBest regards,\n${me()}`);
   }
   function fixMail(id, change) {

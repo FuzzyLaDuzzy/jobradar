@@ -122,3 +122,14 @@ def test_the_demo_writes_a_reply_and_keeps_it():
         console.log(JSON.stringify(out));""")
     assert {direction for direction, _, _ in got} == {"in", "out"}  # an answer, and a follow-up to your own email
     assert all(text and not text.startswith("Assunto") and "@" in to for _, text, to in got)
+
+
+def test_the_demo_rewrites_a_reply_in_the_other_language():
+    got = ask_demo("""
+        const out = [];
+        for (const c of (await ask("GET", "/api/replies")).conversations)
+          for (const language of ["pt", "en"])
+            out.push(await ask("POST", "/api/replies/write", { job_uid: c.job.uid, text: "", language }));
+        console.log(JSON.stringify(out));""")
+    assert [a["language"] for a in got] == ["pt", "en"] * (len(got) // 2)
+    assert all(a["text"].startswith("Olá") == (a["language"] == "pt") for a in got), got

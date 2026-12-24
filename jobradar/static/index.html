@@ -250,8 +250,9 @@
               <div class="chat-reply-foot">
                 <span class="muted small">{{ answered.direction === 'in' ? t('Se pedires à IA, ela lê só este email.') : t('A IA não lê estes emails: só recebe as datas.') }}
                   {{ t('Nada é enviado daqui: revês e envias no Gmail.') }}</span>
-                <button v-if="answer.before" type="button" class="btn ghost" :disabled="!!answer.busy" @click="answer.text = answer.before; answer.before = ''">{{ t('Repor o que escrevi') }}</button>
-                <button type="button" class="btn" :disabled="!!answer.busy" @click="writeAnswer">✨ {{ answer.busy === 'write' ? t('A escrever…') : t('Escrever com a IA') }}</button>
+                <button v-if="answer.before && answer.before.text" type="button" class="btn ghost" :disabled="!!answer.busy" @click="Object.assign(answer, answer.before, { before: null })">{{ t('Voltar ao texto anterior') }}</button>
+                <button v-if="answer.language && answer.text.trim()" type="button" class="btn" :disabled="!!answer.busy" @click="writeAnswer(answer.language === 'en' ? 'pt' : 'en')">{{ answer.language === 'en' ? t('Reescrever em português') : t('Reescrever em inglês') }}</button>
+                <button type="button" class="btn" :disabled="!!answer.busy" @click="writeAnswer()">✨ {{ answer.busy === 'write' ? t('A escrever…') : t('Escrever com a IA') }}</button>
                 <button class="btn primary" :disabled="!!answer.busy || !answer.text.trim()">{{ answer.busy === 'keep' ? t('A guardar…') : t('Guardar nos rascunhos') }}</button>
               </div>
               <div role="status">

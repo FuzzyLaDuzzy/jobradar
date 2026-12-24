@@ -559,7 +559,7 @@ const EN = {
   "Se pedires à IA, ela lê só este email.": "If you ask the AI, it reads only this email.",
   "A IA não lê estes emails: só recebe as datas.": "The AI doesn't read these emails: it only gets the dates.",
   "Nada é enviado daqui: revês e envias no Gmail.": "Nothing is sent from here: you check it and send it in Gmail.",
-  "Repor o que escrevi": "Bring back what I wrote",
+  "Voltar ao texto anterior": "Back to the previous text",
   "Escrever com a IA": "Write with AI",
   "Guardar nos rascunhos": "Keep in drafts",
   "Está nos rascunhos do Gmail, para {to}.": "It's in Gmail's drafts, for {to}.",
@@ -969,7 +969,7 @@ createApp({
       mail: { connected: false, conversations: [], unsure: [], jobs: [], last: null },
       mailBusy: false,
       talkUid: "",
-      answers: {}, // by application: { text, before, busy, to, error }, so a reply stays with its company
+      answers: {}, // by application: { text, language, before, busy, to, error }, so a reply stays with its company
       mailFilter: "todas",
       jobName: "",
       pagesSeen: 0,
@@ -1943,7 +1943,7 @@ createApp({
 
     async openTalk(c) {
       this.jobName = "";
-      this.answers[c.job.uid] ??= { text: "", before: "", busy: "", to: "", error: "" };
+      this.answers[c.job.uid] ??= { text: "", language: null, before: null, busy: "", to: "", error: "" };
       this.talkUid = c.job.uid;
       this.$nextTick(() => {
         const box = this.$refs.chatMails;
@@ -1959,11 +1959,11 @@ createApp({
     },
 
     // `answer` is read once: you may open another conversation while the AI writes
-    async sendAnswer(busy, path, done) {
+    async sendAnswer(busy, path, done, more) {
       const answer = this.answer;
       Object.assign(answer, { busy, to: "", error: "" });
       try {
-        done(answer, await this.api(path, { method: "POST", body: JSON.stringify({ job_uid: this.talkUid, text: answer.text }) }));
+        done(answer, await this.api(path, { method: "POST", body: JSON.stringify({ job_uid: this.talkUid, text: answer.text, ...more }) }));
       } catch (e) {
         answer.error = e.message;
       } finally {
@@ -1971,12 +1971,15 @@ createApp({
       }
     },
 
-    writeAnswer() {
-      return this.sendAnswer("write", "/api/replies/write", (answer, { text }) => Object.assign(answer, { before: answer.text, text }));
+    // rewrite: "pt" or "en", the same text in that language; it stays for the next versions (the first follows the email)
+    writeAnswer(rewrite) {
+      return this.sendAnswer("write", "/api/replies/write", (answer, written) =>
+        Object.assign(answer, { before: { text: answer.text, language: answer.language } }, written),
+        { language: rewrite || this.answer.language, rewrite: !!rewrite });
     },
 
     keepDraft() {
-      return this.sendAnswer("keep", "/api/replies/draft", (answer, { to }) => Object.assign(answer, { text: "", before: "", to }));
+      return this.sendAnswer("keep", "/api/replies/draft", (answer, { to }) => Object.assign(answer, { text: "", language: null, before: null, to }));
     },
 
     // whose an email is, what it says, or that it isn't about an application

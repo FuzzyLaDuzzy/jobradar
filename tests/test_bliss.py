@@ -520,3 +520,9 @@ def test_parse_search_drops_a_country_without_a_zone_or_not_in_the_table():
     assert bliss._search({"type": "search", "country": "es"}) is None
     assert bliss._search({"type": "search", "country": "uk", "locations": ["london"]}) == \
         {"type": "search", "locations": ["london"]}
+
+
+def test_short_emails_and_names_with_accents_have_a_language():
+    for text, language in [("Dear Flávio, Thank you for your interest in our company.", "en"), ("Hi João, can we talk on Friday?", "en"),
+                           ("Boa tarde, podemos falar na sexta? Marta", "pt"), ("Bom dia Ana, Obrigada pelo teu interesse.", "pt")]:
+        assert bliss._language_of(text, "?") == language, text
