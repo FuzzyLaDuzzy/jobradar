@@ -133,3 +133,12 @@ def test_the_demo_rewrites_a_reply_in_the_other_language():
         console.log(JSON.stringify(out));""")
     assert [a["language"] for a in got] == ["pt", "en"] * (len(got) // 2)
     assert all(a["text"].startswith("Olá") == (a["language"] == "pt") for a in got), got
+
+
+def test_the_demos_follow_up_reminds_them_of_your_answer():
+    got = ask_demo("""
+        const talk = (await ask("GET", "/api/replies")).conversations.find((c) => c.mails[c.mails.length - 1].direction === "out");
+        const path = `/api/jobs/${encodeURIComponent(talk.job.uid)}/followup`;
+        console.log(JSON.stringify([await ask("POST", path + "?language=pt"), await ask("POST", path + "?language=en")]));""")
+    assert "Respondi ao vosso email" in got[0]["text"] and "I replied to your email" in got[1]["text"], got
+    assert not any("Candidatei-me" in a["text"] or "I applied" in a["text"] for a in got)

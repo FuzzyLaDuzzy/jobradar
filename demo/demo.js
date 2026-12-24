@@ -416,13 +416,23 @@ sources:
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }, true);
 
+  // the made-up emails aren't in the visitor's Gmail
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest || !e.target.closest('a[href^="https://mail.google.com"]')) return;
+    e.preventDefault();
+    alert(L("Isto é a demonstração: na app, este link abre a conversa no teu Gmail.", "This is the demo: in the app, this link opens the conversation in your Gmail."));
+  }, true);
+
   // ---- ✉ the AI texts, pre-written around the job and the profile ----
   function write(kind, job, language) {
+    const talk = replies().conversations.find((c) => c.job.uid === job.uid); // before the language changes: it makes the emails
+    const last = talk && talk.mails[talk.mails.length - 1];
     const was = state.language;
     if (language) state.language = language;
     try {
       const skills = join(named(mine(job)));
       const date = (job.applied_at || now()).slice(0, 10);
+      const day = (at) => new Date(at).toLocaleDateString(L("pt-PT", "en-GB"), { day: "numeric", month: "long" });
       const texts = {
         message: () => L(
           `Olá equipa da ${job.company},\n\nChamo-me ${me()}, terminei o mestrado em Engenharia Informática na Universidade do Minho e vi a vaga de ${job.title}. ` +
@@ -442,10 +452,10 @@ sources:
           `During my internship I spent three months on a data pipeline in SQL and Airflow, working with real data, code reviews and weekly releases${skills ? `, which is why ${skills} are part of my everyday work` : ""}.\n\n` +
           `I want to start in a team where I can learn fast and ship from the first week, and ${job.company} in ${job.location} is exactly that.\n\n` +
           `Kind regards,\n${me()}\n${state.profile.signature}`),
-        followup: () => L(
-          `Assunto: Candidatura a ${job.title} – ${me()}\n\nOlá,\n\nCandidatei-me à vaga de ${job.title} no dia ${date} e queria saber se há novidades. ` +
+        followup: () => L( // message.talk: when you wrote last, it reminds them of that
+          `Assunto: Candidatura a ${job.title} – ${me()}\n\nOlá,\n\n${last && last.direction === "out" ? `Respondi ao vosso email sobre a vaga de ${job.title} a ${day(last.sent_at)}` : `Candidatei-me à vaga de ${job.title} a ${day(date)}`} e queria saber se há novidades. ` +
           `Continuo com muito interesse e posso enviar mais informação ou combinar uma conversa quando der jeito.\n\nCumprimentos,\n${me()}`,
-          `Subject: ${job.title} application – ${me()}\n\nHello,\n\nI applied for the ${job.title} role on ${date} and wanted to ask if there's any news. ` +
+          `Subject: ${job.title} application – ${me()}\n\nHello,\n\n${last && last.direction === "out" ? `I replied to your email about the ${job.title} role on ${day(last.sent_at)}` : `I applied for the ${job.title} role on ${day(date)}`} and wanted to ask if there's any news. ` +
           `I'm still very interested and happy to send more details or have a quick call whenever suits you.\n\nThank you,\n${me()}`),
         interview: () => L(
           `Preparar a entrevista para «${job.title}» na ${job.company}\n\nO que é provável perguntarem\n• Porquê a ${job.company} e porquê esta vaga\n` +
