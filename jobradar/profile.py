@@ -49,6 +49,7 @@ def from_config(cfg: dict) -> dict:
         "positions": list(search.get("title_keywords") or []),
         "locations": list(search.get("locations") or []),
         "allow_remote": bool(search.get("allow_remote")),
+        "max_years": int(search.get("max_years") or 0),  # the most years a job can ask for; 0: no limit
         "country": countries.code_of(search),
         "roles": list(search.get("roles") or []),
         # all five = any level; a config from before levels shows the levels it works with
@@ -81,6 +82,8 @@ def changes(form: dict, cfg: dict) -> dict[tuple[str, str], object]:
     # like the levels: a config without a country (Portugal) gains no line until another one is chosen
     if "country" in form and form["country"] != countries.code_of(search):
         found[("search", "country")] = form["country"]
+    if "max_years" in form and form["max_years"] != int(search.get("max_years") or 0):
+        found[("search", "max_years")] = form["max_years"]
     # written only when the choice changes: until then a config from before levels keeps working
     # exactly as it did, from its own lists (see levels.py)
     if "levels" in form and set(form["levels"]) != set(levels.chosen(search)):
@@ -99,6 +102,8 @@ def clean(data: dict) -> dict:
         form[key] = list(dict.fromkeys(items))
     if "allow_remote" in data:  # from the screen; the AI doesn't set it
         form["allow_remote"] = bool(data["allow_remote"])
+    if type(data.get("max_years")) is int:  # from the screen (not a bool)
+        form["max_years"] = max(0, min(15, data["max_years"]))
     if isinstance(data.get("roles"), list):  # job titles: written as typed, repeats left out
         roles: dict[str, str] = {}
         for role in data["roles"]:
@@ -126,7 +131,7 @@ def read_cv(pdf: bytes, cfg: dict, client=None) -> dict:
     if not isinstance(data, dict):
         raise message.MessageError(t("A IA não conseguiu ler o CV. Tenta outra vez ou preenche à mão."))
     form = clean(data)
-    for key in ("roles", "levels", "allow_remote"):  # your choices on the screen: a CV never changes them
+    for key in ("roles", "levels", "allow_remote", "max_years"):  # your choices on the screen: a CV never changes them
         form.pop(key, None)
     form["positions"] = [p for p in form["positions"] if p not in LEVEL_WORDS]
     return form

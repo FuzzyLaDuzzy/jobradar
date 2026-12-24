@@ -388,6 +388,8 @@ const EN = {
   "Sénior": "Senior",
   "Liderança": "Lead",
   "Escolhe um ou mais. Nenhum ou todos = qualquer nível.": "Pick one or more. None or all = any level.",
+  "Máximo de anos de experiência pedidos (0 = sem limite)": "Most years of experience a job can ask for (0 = no limit)",
+  "Uma vaga que pede mais anos vai para as ✂ Cortadas.": "A job asking for more goes to ✂ Cut.",
   "Funções que procuras (ex.: Backend Engineer)": "Roles you're after (e.g. Backend Engineer)",
   "Títulos de vaga: dão mais pontos e entram mesmo sem as palavras de posição.":
     "Job titles: they add points and get in even without the position words.",
@@ -2117,6 +2119,7 @@ createApp({
       this.profileError = "";
       const body = { ...this.profile };
       for (const list of ITEM_LISTS) body[list] = body[list].map((s) => s.trim()).filter(Boolean);
+      body.max_years = body.max_years || 0;
       try {
         const data = await this.api("/api/profile", { method: "PUT", body: JSON.stringify(body) });
         this.profileExample = data.example;

@@ -75,6 +75,7 @@ search:
   scam_keywords: [accommodation provided, alojamento incluido, passport support,
                   nao remunerado, unpaid]
   max_age_days: 120           # skip jobs posted more than N days ago
+  max_years: 0                # skip jobs that ask for more than N years of experience (0 = no limit)
 
 # Where to look. The companies below are spread across Portugal and each source keeps only the
 # jobs in your area, so the list works wherever you are. Run `python -m jobradar discover` to find

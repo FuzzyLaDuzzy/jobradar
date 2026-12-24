@@ -150,10 +150,14 @@ def evaluate(job: Job, search: dict, today: date | None = None) -> tuple[bool, s
         except ValueError:
             pass
 
+    years = years_required(job)
+    limit = int(search.get("max_years") or 0)  # 0: no limit
+    if years and limit and years > limit:
+        return False, f"anos de experiência ({years})", {}
+
     flags: dict = {}
     if location_status(job, search) is None:
         flags["location_unknown"] = True
-    years = years_required(job)
     if years:
         flags["years_required"] = years
     return True, None, flags
@@ -164,6 +168,6 @@ def reason_label(reason: str) -> str:
     names = {"título sénior": t("título sénior"), "outro nível": t("outro nível"), "excluída": t("excluída"),
              "fora da área": t("fora da área"),
              "fora da zona": t("fora da zona"), "antiga": t("antiga"), "suspeita de burla": t("suspeita de burla"),
-             "empresa excluída": t("empresa excluída")}
+             "empresa excluída": t("empresa excluída"), "anos de experiência": t("anos de experiência")}
     name, _, rest = reason.partition(" (")
     return names.get(name, name) + (f" ({rest}" if rest else "")

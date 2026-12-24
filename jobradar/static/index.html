@@ -655,6 +655,9 @@
                 :aria-pressed="profile.levels.includes(l.id) ? 'true' : 'false'" @click="toggleLevel(l.id)">{{ t(l.name) }}</button>
       </div>
       <p class="muted small">{{ t('Escolhe um ou mais. Nenhum ou todos = qualquer nível.') }}</p>
+      <label class="field"><span>{{ t('Máximo de anos de experiência pedidos (0 = sem limite)') }}</span>
+        <input type="number" min="0" max="15" v-model.number="profile.max_years"></label>
+      <p class="muted small">{{ t('Uma vaga que pede mais anos vai para as ✂ Cortadas.') }}</p>
       <label class="field"><span>{{ t('País') }}</span>
         <select v-model="profile.country" @change="profile.locations = []">
           <option v-for="c in countryList" :key="c.code" :value="c.code">{{ c.name }}</option>

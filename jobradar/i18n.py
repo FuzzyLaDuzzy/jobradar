@@ -150,6 +150,7 @@ EN = {
     "fora da área": "not your kind of job",
     "fora da zona": "outside your area",
     "antiga": "too old",
+    "anos de experiência": "years of experience",
     "suspeita de burla": "looks like a scam",
     "empresa excluída": "excluded company",
     # the CSV export

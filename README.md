@@ -191,6 +191,7 @@ The 👤 Profile screen covers what most people need: who you are, what you know
 | `search.junior_keywords` / `exclude_title_keywords` | Without `levels` (configs from before it), these set the level as they always did: words that mark a junior job (they add points), and title words to skip (senior, lead…). With `levels`, only the words in them that aren't level words still count |
 | `search.exclude_keywords` / `exclude_companies` | Jobs and companies to ignore |
 | `search.max_age_days` | Skip jobs older than this |
+| `search.max_years` | The most years of experience a job can ask for (👤 Profile); one that asks for more goes to ✂ Cut. `0`, or no line, is no limit |
 | `profile` | Your summary, skills and interests (for the score), plus your name, signature, education, projects, experience and other facts the AI may use in messages (the 👤 screen fills these in) |
 | `sources` | Where to look (see below) |
 

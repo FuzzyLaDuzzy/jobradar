@@ -140,6 +140,15 @@ def test_scam_and_old_jobs_dropped(cfg):
     assert not keep and reason == "antiga"
 
 
+def test_a_job_asking_for_more_years_than_your_limit_is_cut(cfg):
+    asks = job(description="We need 5+ years of experience with Python.")
+    today = date(2026, 10, 30)
+    assert evaluate(asks, {**cfg["search"], "max_years": 3}, today=today)[:2] == (False, "anos de experiência (5)")
+    assert evaluate(asks, {**cfg["search"], "max_years": 5}, today=today)[0]  # up to the limit is fine
+    assert evaluate(asks, {**cfg["search"], "max_years": 0}, today=today)[0]  # 0: no limit
+    assert evaluate(job(), {**cfg["search"], "max_years": 1}, today=today)[0]  # it asks for no years at all
+
+
 def test_academic_internship_contract_dropped(cfg):
     keep, reason, _ = evaluate(job(title="Web Developer", contract="Estágio académico"),
                                cfg["search"], today=date(2026, 10, 30))

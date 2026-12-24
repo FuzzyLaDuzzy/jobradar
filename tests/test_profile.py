@@ -167,6 +167,25 @@ def test_the_profile_shows_and_saves_the_country(cfg):
     assert profile.changes(form, cfg)[("search", "country")] == "es"
 
 
+def test_the_profile_shows_and_saves_the_most_years_a_job_can_ask(cfg):
+    assert profile.from_config(cfg)["max_years"] == 0  # the example: no limit
+    form = profile.clean({**profile.from_config(cfg), "max_years": 3})
+    assert profile.changes(form, cfg)[("search", "max_years")] == 3
+    del cfg["search"]["max_years"]  # a config from before gains no line until a limit is chosen
+    assert ("search", "max_years") not in profile.changes(profile.clean(profile.from_config(cfg)), cfg)
+
+
+def test_the_profile_screen_has_the_years_limit():
+    index = (ROOT / "jobradar" / "static" / "index.html").read_text(encoding="utf-8")
+    app_js = (ROOT / "jobradar" / "static" / "app.js").read_text(encoding="utf-8")
+    # min and max: the browser itself refuses 20, 2.5 or -3 and says why next to the box
+    assert '<input type="number" min="0" max="15" v-model.number="profile.max_years">' in index
+    assert "body.max_years = body.max_years || 0;" in app_js  # an empty box is no limit, not an error
+    for text in ("Máximo de anos de experiência pedidos (0 = sem limite)",
+                 "Uma vaga que pede mais anos vai para as ✂ Cortadas."):
+        assert f'"{text}":' in app_js, text
+
+
 def test_a_country_not_in_the_table_is_left_as_it_is(cfg):
     form = profile.clean({**profile.from_config(cfg), "country": "uk"})
     assert "country" not in form
