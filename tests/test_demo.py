@@ -2,10 +2,16 @@
 browser was checked in headless Edge; these keep the build working and the demo in step with the interface."""
 
 import importlib.util
+import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
+
+from jobradar import profile
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO_JS = (ROOT / "demo" / "demo.js").read_text(encoding="utf-8")
@@ -63,3 +69,43 @@ def test_the_demo_has_a_weak_new_job():
     fixtures = (ROOT / "demo" / "fixtures.js").read_text(encoding="utf-8")
     scores = re.findall(r'^\s*\["[^"]*", "[^"]*", "[^"]*", "[^"]*", (\d+), "nova"', fixtures, re.M)
     assert any(int(score) < 20 for score in scores)
+
+
+def ask_demo(script):
+    """What the demo answers: demo.js run by Node, with the little it needs from a browser."""
+    if not shutil.which("node"):
+        pytest.skip("needs Node")
+    page = """globalThis.window = globalThis; globalThis.location = { search: "?lang=pt", href: "http://demo/" };
+        globalThis.document = { addEventListener() {}, querySelectorAll: () => [], readyState: "complete" };"""
+    fixtures = (ROOT / "demo" / "fixtures.js").read_text(encoding="utf-8")
+    ask = """const ask = async (method, path, body) =>
+        (await fetch(path, { method, body: body && JSON.stringify(body) })).json();"""
+    code = f"{page}\n{fixtures}\n{DEMO_JS}\n(async () => {{ {ask} {script} }})();"
+    done = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_the_demo_profile_has_every_field_of_the_app():
+    # a field the demo doesn't have shows up empty in 👤 Profile, and what you type there is lost
+    example = yaml.safe_load((ROOT / "config.example.yaml").read_text(encoding="utf-8"))
+    shown = ask_demo('console.log(JSON.stringify((await ask("GET", "/api/profile")).profile));')
+    assert set(profile.from_config(example)) <= set(shown)
+
+
+def test_the_demo_cuts_the_jobs_over_the_years_limit():
+    got = ask_demo("""
+        const look = async () => [(await ask("GET", "/api/jobs")).map((j) => [j.status, j.flags.years_required || 0]), await ask("GET", "/api/cut")];
+        const search = async (max_years) => { await ask("PUT", "/api/profile", { max_years }); await ask("POST", "/api/refresh"); return look(); };
+        const before = await look();
+        const limited = await search(1);
+        await ask("PUT", "/api/language", { language: "en" });
+        const english = await ask("GET", "/api/cut");
+        console.log(JSON.stringify({ before, limited, english, off: await search(0) }));""")
+    (jobs, cut), (kept, cut_now), (after, cut_after) = got["before"], got["limited"], got["off"]
+    over = [years for status, years in jobs if years > 1 and status in ("nova", "descartada")]
+    assert over and len(cut_now) == len(cut) + len(over)
+    assert not [years for status, years in kept if years > 1 and status in ("nova", "descartada")]
+    assert {c["category"] for c in cut_now} >= {"título sénior", "anos de experiência"}  # in Portuguese too
+    assert {c["reason"] for c in got["english"]} >= {"senior title (senior)", "years of experience (2)"}
+    assert len(cut_after) == len(cut) and len(after) == len(jobs) + 3  # no limit: they're back (and 3 new ones)

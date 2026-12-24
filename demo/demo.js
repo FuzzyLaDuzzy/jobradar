@@ -19,6 +19,7 @@
     filters: { exclude_title_keywords: ["senior", "lead", "manager", "principal"], exclude_keywords: ["customer support"],
       exclude_companies: [] },
     search: null, // the search running now: { started }
+    limit: 0, // the most years a job can ask for, as of the last search (👤 Profile; 0: no limit)
     better: new Map(), // mock interview: question → the stronger answer shown in its feedback
   };
   const L = (pt, en) => (state.language === "pt" ? pt : en);
@@ -36,7 +37,7 @@
   const fail = (status, detail) => json({ detail }, status);
   const findJob = (uid) => state.jobs.find((j) => j.uid === uid);
   const LABELS = { "título sénior": "senior title", "fora da área": "not your kind of job", "fora da zona": "outside your area",
-    excluída: "excluded" };
+    excluída: "excluded", "anos de experiência": "years of experience" };
   const SOURCES = () => state.runs.map((r) => r.source);
   const LEVEL_ORDER = ["internship", "junior", "mid", "senior", "lead"];
 
@@ -63,7 +64,7 @@
     const key = `${method} ${path}`;
     if (key === "GET /api/jobs") { // an excluded company's jobs leave, unless saved or applied to; weak: a low score
       const out = (j) => ["nova", "descartada"].includes(j.status) && state.filters.exclude_companies.some((c) => says(norm(j.company), c));
-      return json(state.jobs.filter((j) => !out(j)).map((j) => ({ ...j, weak: j.score < 20 })));
+      return json(state.jobs.filter((j) => !out(j) && !overLimit(j)).map((j) => ({ ...j, weak: j.score < 20 })));
     }
     if (key === "GET /api/runs") return json(state.runs);
     if (key === "GET /api/health") return json([]);
@@ -216,10 +217,12 @@
       message_model: "claude-opus-5-5", default: false, label: L("Claude: Haiku 5.5 avalia, Opus 5.5 escreve", "Claude: Haiku 5.5 scores, Opus 5.5 writes") }] };
   }
 
+  // asks for more years than the limit; the ones saved or applied to stay
+  const overLimit = (j) => state.limit > 0 && (j.flags.years_required || 0) > state.limit && ["nova", "descartada"].includes(j.status);
   function cutJobs() {
-    return state.cut.map((c) => {
-      if (state.language === "pt") return c;
-      const label = LABELS[c.kind] || c.kind;
+    const over = state.jobs.filter(overLimit).map((j) => ({ ...j, kind: "anos de experiência", word: String(j.flags.years_required), seen: j.last_seen }));
+    return [...state.cut, ...over].map((c) => {
+      const label = state.language === "pt" ? c.kind : LABELS[c.kind] || c.kind;
       return { ...c, category: label, reason: c.word ? `${label} (${c.word})` : label };
     });
   }
@@ -320,6 +323,7 @@
       state.jobs.push(job);
     }
     state.fresh = [];
+    state.limit = state.profile.max_years;
     for (const run of state.runs) {
       run.started_at = run.finished_at = now();
       run.new = found.filter((j) => j.source === run.source).length;
@@ -340,6 +344,7 @@ search:
   locations: ${list(p.locations)}
   allow_remote: ${p.allow_remote}
   levels: ${list(p.levels)}
+  max_years: ${p.max_years}
   exclude_title_keywords: ${list(state.filters.exclude_title_keywords)}
   exclude_keywords: ${list(state.filters.exclude_keywords)}
   exclude_companies: ${list(state.filters.exclude_companies)}
@@ -613,10 +618,10 @@ sources:
     if (/(poucas|tao poucas|so few|few|not many|nao aparecem|why.*(no|not)|porque.*nao)/.test(n)) {
       const senior = state.cut.filter((c) => c.kind === "título sénior").length;
       const away = state.cut.filter((c) => c.kind === "fora da zona").length;
-      return out(L(`A última procura leu ${state.runs.length} fontes e os filtros cortaram ${state.cut.length} vagas (separador ✂): ` +
+      return out(L(`A última procura leu ${state.runs.length} fontes e os filtros cortaram ${cutJobs().length} vagas (separador ✂): ` +
         `${senior} por títulos sénior e ${away} fora da tua zona. Se quiseres mais, junta o nível Intermédio no 👤 Perfil, ` +
         `aceita remoto, ou diz-me «quero um trabalho de data engineer em Porto».`,
-        `The last search read ${state.runs.length} sources and the filters cut ${state.cut.length} jobs (✂ tab): ` +
+        `The last search read ${state.runs.length} sources and the filters cut ${cutJobs().length} jobs (✂ tab): ` +
         `${senior} for senior titles and ${away} outside your area. For more, add the Mid level in 👤 Profile, ` +
         `allow remote, or tell me "I want a data engineer job in Porto".`));
     }
