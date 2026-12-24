@@ -11,6 +11,7 @@ from . import countries
 from .filters import excluded_company
 from .i18n import t
 from .models import Job
+from .sources import PARTIAL as ALERTS  # linkedin_alerts, indeed_alerts
 from .text import company_key, normalize
 
 STATUSES = ("nova", "guardada", "candidatei", "entrevista", "oferta", "rejeitada", "descartada")
@@ -20,7 +21,7 @@ _TRACKED = ("guardada",) + APPLIED  # listed even when they no longer pass the f
 
 
 # job boards and agencies that repost companies' jobs: the company's own posting is the one kept
-AGGREGATORS = {"itjobs", "landingjobs", "netempregos", "sapo", "randstad", "sysmatch", "workable", "workinbraga", "smartrecruiters_search"}
+AGGREGATORS = {"itjobs", "landingjobs", "netempregos", "sapo", "randstad", "sysmatch", "workable", "workinbraga", "smartrecruiters_search"} | ALERTS
 
 
 _GENDER_RE = re.compile(r"\((?:[mfhxd]\s*/\s*)+[a-z]+\.?\)")  # (m/f), (f/m/x), (f/m/div.), (h/m)
@@ -51,10 +52,17 @@ def duplicate_key(job: dict) -> str | None:
     return f"{company}|{' '.join(words)}" if company and words else None
 
 
+def _is_copy(a: dict, b: dict) -> bool:
+    """Two postings with one duplicate_key are the same job on two sites. On one site they are two jobs (two teams),
+    but an alert repeats a job under another number: "Braga", "Braga, Portugal" or "Braga e Região" on LinkedIn."""
+    def city(job: dict) -> str:
+        return normalize(job.get("location")).split(",")[0].removesuffix(" e regiao")
+    return a["source"] != b["source"] or a["source"] in ALERTS and city(a) == city(b)
+
+
 def merge_duplicates(jobs: list[dict]) -> list[dict]:
     """One card per job: the copy you acted on (status or notes), else an active one, else the company's
-    own posting, else the best score. The copies from other sites go in `also_on` (source and link).
-    Only other sites: two "Data Analyst" postings from the same source are two jobs (two teams)."""
+    own posting, else the best score. The copies from other sites go in `also_on` (source and link)."""
     groups: dict[str, list[dict]] = {}
     for job in jobs:
         key = duplicate_key(job)
@@ -70,10 +78,11 @@ def merge_duplicates(jobs: list[dict]) -> list[dict]:
     for job in jobs:
         key = duplicate_key(job)
         card = primary.get(key)
-        if card is not None and card is not job and card["source"] != job["source"]:
+        if card is not None and card is not job and _is_copy(card, job):
             continue  # a copy on another site: a link on the card
-        others = groups.get(key, []) if card is job else []
-        job["also_on"] = [{"source": j["source"], "url": j["url"]} for j in others if j["source"] != job["source"]]
+        others = sorted(groups.get(key, []), key=lambda j: not j["active"]) if card is job else []  # the open ones first
+        job["also_on"] = [{"source": j["source"], "url": j["url"]} for i, j in enumerate(others) if j["source"] != job["source"]
+                          and not any(o["source"] == j["source"] and _is_copy(o, j) for o in others[:i])]  # a repeated alert: one link
         # the same company posting the same job twice: the new one says you already applied to its twin
         twin = max((j for j in groups.get(key, []) if j is not job and j["status"] in APPLIED),
                    key=lambda j: j.get("applied_at") or "", default=None)
@@ -382,11 +391,11 @@ class Database:
             j["source"].split(":")[0] not in off and not excluded_company(j["company"], names))])
 
     def copies(self, uid: str) -> list[str]:
-        """The other copies of a job on other sites (see duplicate_key), so a status or note reaches all."""
+        """The other copies of a job (see _is_copy), so a status or note reaches all."""
         job = self.get(uid)
         key = duplicate_key(job) if job else None
         return [j["uid"] for j in self._listed()
-                if key and j["source"] != job["source"] and duplicate_key(j) == key]
+                if key and j["uid"] != uid and duplicate_key(j) == key and _is_copy(j, job)]
 
     def decision_examples(self, limit: int = 8) -> dict:
         """Your latest choices, for the AI score: jobs you applied to or saved, and jobs you discarded."""

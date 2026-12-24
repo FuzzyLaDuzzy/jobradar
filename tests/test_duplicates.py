@@ -98,3 +98,28 @@ def test_a_group_and_its_companies_are_one_employer():
                                          "location": "Braga"})
     assert key("Grupo JPM") == key("SDILAB") == key("Balanças Marques")
     assert key("Grupo JPM") != key("Bosch")
+
+
+def test_an_alert_that_repeats_a_job_is_one_card(tmp_path):
+    # LinkedIn, 16/12/2026: one job under several numbers, written "Braga", "Braga e Região" or "Braga, Portugal"
+    db = Database(tmp_path / "t.db")
+    for j, score in [job("linkedin_alerts", "1", "Data Engineer | Braga (m/f/d)"),
+                     job("linkedin_alerts", "2", "Data Engineer | Braga (m/f/d)", location="Braga e Região"),
+                     job("linkedin_alerts", "3", "Data Engineer", location="Braga, Portugal"),
+                     job("linkedin_alerts", "4", "Data Engineer", location="Porto, Portugal")]:
+        db.upsert(j, score, [], {}, NOW)
+    assert sorted(j["location"].split()[0].strip(",") for j in db.all_jobs()) == ["Braga", "Porto"]  # another city, another job
+    assert sorted(db.copies("linkedin_alerts:1")) == ["linkedin_alerts:2", "linkedin_alerts:3"]  # discard one, discard all
+
+
+def test_the_company_page_is_the_card_not_the_alert(tmp_path):
+    # an alert brings no description, so its score says little: Deloitte's own page is the one to read
+    db = Database(tmp_path / "t.db")
+    for j, score in [job("linkedin_alerts", "1", "AI Consultant", company="Deloitte", score=54),
+                     job("linkedin_alerts", "2", "AI Consultant", company="Deloitte", score=54),
+                     job("successfactors:Deloitte", "9", "AI Consultant", company="Deloitte", score=48)]:
+        db.upsert(j, score, [], {}, NOW)
+    db.mark_gone("linkedin_alerts", {"linkedin_alerts:2"})
+    [card] = db.all_jobs()
+    assert card["source"] == "successfactors:Deloitte"
+    assert [o["url"] for o in card["also_on"]] == ["https://example.com/linkedin_alerts/2"]  # one link, the open one
