@@ -163,6 +163,22 @@ def test_academic_internship_contract_dropped(cfg):
     ("Experience: 4+ years with Python", 4),
     ("Bosch has been around for 140 years", None),
     ("Founded 25 years ago", None),
+    # as companies write it, 26/12/2026
+    ("Seniority: Mid-level (6+ years)", 6),
+    ("(At least 5 years of) professional experience in Kotlin", 5),
+    ("Around 3 years or more of relevant experience in embedded software", 3),
+    ("5 years+ experience in embedded software", 5),
+    ("2+ years of relevant quality assurance and testing experience", 2),
+    ("Develop Java applications (for more than 2 years)", 2),
+    ("Experiência profissional anterior na função (mínimo 3 anos)", 3),
+    ("Mais de 1 ano de experiência em Salesforce", 1),
+    ("2–4 years of experience", 2),  # an en dash: the first number, not the second
+    # not what the job asks for
+    ("140 years of experience in engineering", None),
+    ("For more than 10 years we have built software", None),
+    ("A sabbatical after 5 years service", None),
+    ("Fixed-term contract (2 years)", None),
+    ("For players who are at least 6 years old", None),
 ])
 def test_years_required(text, years):
     assert years_required(job(description=text)) == years

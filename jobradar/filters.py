@@ -29,14 +29,18 @@ def _title_elsewhere(title: str, search: dict) -> bool:
         return False  # "Porto or Braga": the area is one of the places
     return bool(matched_terms(title, countries.other_places(countries.code_of(search))) or _ELSEWHERE_RE.search(title))
 
+# "3 years", "3+ years", "5 years+", "2-4 years", "1 ano": the first number
+_YEARS = r"(?<!\d)(\d{1,2})\s*\+?\s*(?:(?:[-–]|to|a)\s*\d{1,2}\s*\+?\s*)?(?:years?|anos?)\b\s*\+?"
 _YEARS_PATTERNS = [
     # "3+ years of experience", "2-4 years of professional experience", "3 anos de experiência"
-    re.compile(
-        r"(\d{1,2})\s*\+?\s*(?:-|to|a)?\s*\d{0,2}\s*\+?\s*(?:years?|anos)\s+(?:of\s+|de\s+)?"
-        r"(?:[a-z\-]+\s+){0,3}?(?:experience|experiencia)"
-    ),
+    re.compile(_YEARS + r"\s*(?:[a-z\-]+\s+){0,6}?(?:experience|experiencia)"),
     # "experience: 2+ years", "experiência mínima de 3 anos"
-    re.compile(r"(?:experience|experiencia)[^.\n]{0,40}?(\d{1,2})\s*\+?\s*(?:years?|anos)"),
+    re.compile(r"(?:experience|experiencia)[^.\n]{0,40}?" + _YEARS),
+    # "at least 5 years", "mínimo de 3 anos"; "more than" only in brackets, because companies say it of themselves
+    re.compile(r"(?:at least|minimum(?: of)?|minimo(?: de)?|pelo menos|\((?:for )?more than|\(mais de)\s+" + _YEARS
+               + r"(?!\s*(?:old|of age|de idade))"),
+    # "Mid-level (6+ years)"
+    re.compile(r"\((\d{1,2})\s*\+\s*(?:years|anos)\)"),
 ]
 
 

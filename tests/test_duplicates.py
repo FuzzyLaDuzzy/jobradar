@@ -23,6 +23,9 @@ def test_same_company_and_title_is_the_same_job():
         {"title": title, "company": company, "location": location})
     assert key("Cybersecurity Specialist") == key("Cybersecurity Specialist (M/F) - Braga")
     assert key("Cybersecurity Specialist") == key("CYBERSECURITY SPECIALIST (Ref 004-2026)", company="EUROTUX")
+    assert key("Java Developer") == key("JAVA Developer (HYBRID @Braga)") == key("Java Developer - Híbrido")
+    assert key("Java Developer (Hybrid @ Porto)") != key("Java Developer")  # another city, another job
+    assert key("Hybrid Cloud Engineer") != key("Cloud Engineer")  # only at the end
     assert key("Developer (Java)") != key("Developer (Python)")  # other brackets count
     assert key("DevOps Engineer") != key("DevOps Engineer", company="Accenture")  # other company, other job
     assert duplicate_key({"title": "Dev", "company": ""}) is None  # no company: never merged

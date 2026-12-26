@@ -40,14 +40,14 @@ _SAME_EMPLOYER = {_employer(company): _employer(group) for group, companies in
 def duplicate_key(job: dict) -> str | None:
     """Same company and same title = the same job on two sites (often the company's page and ITJobs).
     The company is compared without spaces ("iU Talent" is "IUTalent") and as its group (_SAME_EMPLOYER).
-    The title is compared without "(m/f)", "Ref ...", punctuation, or the job's own place at the end;
+    The title is compared without "(m/f)", "Ref ...", punctuation, or the job's own place and "hybrid" at the end;
     other brackets count, so "Developer (Java)" and "Developer (Python)" stay two jobs."""
     company = _employer(job.get("company"))
     company = _SAME_EMPLOYER.get(company, company)
     title = _GENDER_RE.sub(" ", re.sub(r"\bref\b.*$", " ", normalize(job.get("title"))))
     words = re.findall(r"[a-z0-9+#]+", title)
-    place = set(re.findall(r"[a-z0-9]+", normalize(job.get("location"))))
-    while words and words[-1] in place:  # "Cybersecurity Specialist - Braga" in Braga
+    place = {"hybrid", "hibrido", *re.findall(r"[a-z0-9]+", normalize(job.get("location")))}
+    while words and words[-1] in place:  # "Cybersecurity Specialist - Braga", "(Hybrid @ Braga)" in Braga
         words.pop()
     return f"{company}|{' '.join(words)}" if company and words else None
 
