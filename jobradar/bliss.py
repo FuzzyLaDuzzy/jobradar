@@ -331,6 +331,11 @@ def _checked(action: dict, known: set[str], links: set[str]) -> dict | None:
 _ADD = r"\b(junta|adiciona|acrescenta|inclui|poe|mete|procura|pesquisa|add|include|put|search|look)"
 _REMOVE = r"\b(tira|remove|retira|apaga|elimina|delete|drop)"
 _HIDE = r"\b(deixa\w* de|esconde|ignora|oculta|exclui|stop|hide|exclude|ignore)\b"
+_NOT = r"\b(nao|nem|nunca|sem|not|never|without|cannot|dont|didnt|wont)\b|n't\b"
+_IN_SKILLS = r"\b(competencias?|skills?|perfil|profile|cv)\b"
+_IN_TEXT = r"\b(palavras?|titulos?|anuncios?|words?|keywords?|titles?|ads?)\b"
+_IN_SEARCH = {"locations": r"\b(em|no|na|zona|local|locais|in|near|area|locations?)\b",
+              "positions": r"\b(palavras?|areas?|words?|fields?)\b", "roles": r"\b(cargos?|funcao|funcoes|roles?)\b"}
 _BECAME = {"guardada": r"\b(guarda|guardar|save)\b", "candidatei": r"\b(candidatei|applied)\b",
            "entrevista": r"\b(tenho|marcaram|have|got)\b.*\b(entrevista|interview)\b",
            "oferta": r"\b(tenho|recebi|have|got|received)\b.*\b(oferta|offer)\b",
@@ -340,39 +345,42 @@ _BECAME = {"guardada": r"\b(guarda|guardar|save)\b", "candidatei": r"\b(candidat
 def _really_asked(action: dict, question: str, cfg: dict, jobs: dict[str, dict], job_uid: str | None) -> bool:
     """Whether your last message asks for this very change. The AI's word isn't enough to do it without Confirm: it
     reads the text of many ads, and one of them may tell it that you asked. In doubt (a question, a "não", two
-    changes at once), it waits for Confirm."""
-    said, kind = normalize(question), action["type"]
+    changes at once), it waits for Confirm.
+    ponytail: a list of phrases, so some clear requests still wait; that errs on the safe side, and all have Undo."""
+    said, kind = normalize(question).replace("’", "'").replace("‘", "'"), action["type"]
     if kind in ("add_job", "watch", "refresh", "write", "practice"):
         return True  # the first two only open links you wrote; the others change nothing of yours
-    if "?" in said or re.search(r"\b(nao|nunca|sem|not|never|without)\b|n't\b", said):
+    if "?" in said or re.search(_NOT, said):
         return False
 
     def says(pattern: str) -> bool:
         return re.search(pattern, said) is not None
 
     def named(words) -> bool:
-        return all(contains_term(said, w) for w in words)
+        return all(len(w) > 1 and normalize(w) not in search.FILLER and contains_term(said, w) for w in words)
 
     def changed(added, removed) -> bool:
         return (named([*added, *removed]) and (not added or says(_ADD) and not says(_REMOVE) and not says(_HIDE))
                 and (not removed or (says(_REMOVE) or kind == "search" and says(_HIDE)) and not added))
 
     if kind in ("status", "note"):
-        job = jobs.get(action["uid"]) or {}
-        company = normalize(job.get("company") or "")
-        names = [job.get("title") or "", company, *company.split()[:1]]  # "Bosch" is enough for "Bosch Group"
-        if action["uid"] != job_uid and not any(contains_term(said, name) for name in names):
+        # the job with that title, or else the one of that company ("Bosch" does for "Bosch Group"), or else the open one
+        meant = ({uid for uid, j in jobs.items() if named([j.get("title") or ""])}
+                 or {uid for uid, j in jobs.items() if named([j.get("company") or ""])
+                     or named((j.get("company") or "").split()[:1] or [""])} or {job_uid})
+        if meant != {action["uid"]}:
             return False
-        return contains_term(said, action["text"]) if kind == "note" else says(_BECAME.get(action["status"], r"(?!)"))
+        if kind == "note":
+            return contains_term(said, action["text"])
+        return [status for status, pattern in _BECAME.items() if says(pattern)] == [action["status"]]
     if kind == "exclude":
-        return says(_HIDE) and named(action["words"])
+        return says(_HIDE) and named(action["words"]) and says(_IN_TEXT) == (action["field"] != "exclude_companies")
     if kind == "skills":
-        return changed(action.get("add", []), action.get("remove", []))
+        return says(_IN_SKILLS) and changed(action.get("add", []), action.get("remove", []))
     now = profile.from_config(cfg)
-    for key in set(action) - {"type", "asked"}:
-        if action[key] == now[key]:
-            continue
-        if not isinstance(action[key], list):
+    different = [key for key in set(action) - {"type", "asked"} if action[key] != now[key]]
+    for key in different:
+        if len(different) > 1 or says(_IN_SKILLS) or not says(_IN_SEARCH.get(key, r"(?!)")):
             return False
         new, old = {*map(normalize, action[key])}, {*map(normalize, now[key])}
         if not changed(new - old, old - new):
