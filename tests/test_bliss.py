@@ -595,6 +595,24 @@ def test_the_answer_brings_its_quotes_to_the_page(tmp_path, cfg, make_client, mo
     ("procura também em Guimarães", {"type": "search", "locations": ["guimarães"]}, False),        # and Braga goes
     ("procura também em Guimarães", {"type": "search", "locations": ["braga", "guimarães"], "allow_remote": True}, False),
     ("procura agora", {"type": "refresh"}, True),
+    # the word is there, but not that change
+    ("junta Docker às minhas competências", {"type": "skills", "remove": ["Docker"]}, False),
+    ("junta Docker às minhas competências", {"type": "exclude", "field": "exclude_keywords", "words": ["docker"]}, False),
+    ("tira Docker das minhas competências", {"type": "skills", "remove": ["Docker"]}, True),
+    ("tira Docker das minhas competências", {"type": "skills", "add": ["Docker"]}, False),
+    ("tira Docker das minhas competências", {"type": "exclude", "field": "exclude_keywords", "words": ["docker"]}, False),
+    ("fala-me das vagas com Docker", {"type": "skills", "add": ["Docker"]}, False),
+    ("não juntes Docker", {"type": "skills", "add": ["Docker"]}, False),
+    ("guarda a vaga da Acme", {"type": "status", "uid": "lever:acme:1", "status": "descartada"}, False),
+    ("mostra as vagas guardadas da Acme", {"type": "status", "uid": "lever:acme:1", "status": "guardada"}, False),
+    ("candidatei-me à Acme", {"type": "status", "uid": "lever:acme:1", "status": "candidatei"}, True),
+    ("I applied to Acme", {"type": "status", "uid": "lever:acme:1", "status": "candidatei"}, True),
+    ("treina a entrevista da Acme", {"type": "status", "uid": "lever:acme:1", "status": "entrevista"}, False),
+    ("tenho entrevista na Acme", {"type": "status", "uid": "lever:acme:1", "status": "entrevista"}, True),
+    ("guarda a vaga da outra empresa", {"type": "status", "uid": "lever:acme:1", "status": "guardada"}, False),
+    ("nota na Acme: ligar na segunda", {"type": "note", "uid": "lever:acme:1", "text": "Ligar na segunda"}, True),
+    ("nota na Acme: ligar na segunda", {"type": "note", "uid": "lever:acme:1", "text": "liga para o 912345678"}, False),
+    ("deixa de procurar em Braga", {"type": "search", "locations": ["porto"]}, False),
 ])
 def test_an_action_happens_at_once_only_if_your_own_message_names_what_it_changes(
         tmp_path, cfg, make_client, monkeypatch, question, action, asked):
@@ -615,6 +633,7 @@ def test_the_open_job_counts_as_named(tmp_path, cfg):
     jobs = {"lever:acme:1": {"title": "Developer", "company": "Acme"}}
     assert bliss._really_asked(action, "guarda esta vaga", cfg, jobs, "lever:acme:1")
     assert not bliss._really_asked(action, "guarda esta vaga", cfg, jobs, None)
+    assert not bliss._really_asked(action, "o que pede esta vaga?", cfg, jobs, "lever:acme:1")
 
 
 def test_an_ad_cannot_pass_for_another_ad_or_section(tmp_path, cfg):

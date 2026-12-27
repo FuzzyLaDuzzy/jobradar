@@ -327,30 +327,57 @@ def _checked(action: dict, known: set[str], links: set[str]) -> dict | None:
     return None
 
 
+# what the person's own message has to say (without accents) for each change to happen without Confirm
+_ADD = r"\b(junta|adiciona|acrescenta|inclui|poe|mete|procura|pesquisa|add|include|put|search|look)"
+_REMOVE = r"\b(tira|remove|retira|apaga|elimina|delete|drop)"
+_HIDE = r"\b(deixa\w* de|esconde|ignora|oculta|exclui|stop|hide|exclude|ignore)\b"
+_BECAME = {"guardada": r"\b(guarda|guardar|save)\b", "candidatei": r"\b(candidatei|applied)\b",
+           "entrevista": r"\b(tenho|marcaram|have|got)\b.*\b(entrevista|interview)\b",
+           "oferta": r"\b(tenho|recebi|have|got|received)\b.*\b(oferta|offer)\b",
+           "rejeitada": r"\b(rejeit|recus|reject)", "descartada": r"\b(descarta|discard|dismiss)"}
+
+
 def _really_asked(action: dict, question: str, cfg: dict, jobs: dict[str, dict], job_uid: str | None) -> bool:
-    """Whether your last message names what the action changes. The AI's word isn't enough to do it without Confirm:
-    it reads the text of many ads, and one of them may tell it that you asked."""
-    said = normalize(question)
+    """Whether your last message asks for this very change. The AI's word isn't enough to do it without Confirm: it
+    reads the text of many ads, and one of them may tell it that you asked. In doubt (a question, a "não", two
+    changes at once), it waits for Confirm."""
+    said, kind = normalize(question), action["type"]
+    if kind in ("add_job", "watch", "refresh", "write", "practice"):
+        return True  # the first two only open links you wrote; the others change nothing of yours
+    if "?" in said or re.search(r"\b(nao|nunca|sem|not|never|without)\b|n't\b", said):
+        return False
+
+    def says(pattern: str) -> bool:
+        return re.search(pattern, said) is not None
 
     def named(words) -> bool:
         return all(contains_term(said, w) for w in words)
 
-    kind = action["type"]
+    def changed(added, removed) -> bool:
+        return (named([*added, *removed]) and (not added or says(_ADD) and not says(_REMOVE) and not says(_HIDE))
+                and (not removed or (says(_REMOVE) or kind == "search" and says(_HIDE)) and not added))
+
     if kind in ("status", "note"):
         job = jobs.get(action["uid"]) or {}
-        return action["uid"] == job_uid or bool(_words(question) & _words(f"{job.get('title')} {job.get('company')}"))
+        company = normalize(job.get("company") or "")
+        names = [job.get("title") or "", company, *company.split()[:1]]  # "Bosch" is enough for "Bosch Group"
+        if action["uid"] != job_uid and not any(contains_term(said, name) for name in names):
+            return False
+        return contains_term(said, action["text"]) if kind == "note" else says(_BECAME.get(action["status"], r"(?!)"))
     if kind == "exclude":
-        return named(action["words"])
+        return says(_HIDE) and named(action["words"])
     if kind == "skills":
-        return named(action.get("add", []) + action.get("remove", []))
-    if kind == "search":
-        now = profile.from_config(cfg)
-        for key in set(action) - {"type", "asked"}:
-            new, old = action[key], now[key]
-            if new != old and not (isinstance(new, list) and named({*map(normalize, new)} ^ {*map(normalize, old)})):
-                return False
-        return True
-    return True  # add_job and watch only open links you wrote; refresh, write and practice change nothing of yours
+        return changed(action.get("add", []), action.get("remove", []))
+    now = profile.from_config(cfg)
+    for key in set(action) - {"type", "asked"}:
+        if action[key] == now[key]:
+            continue
+        if not isinstance(action[key], list):
+            return False
+        new, old = {*map(normalize, action[key])}, {*map(normalize, now[key])}
+        if not changed(new - old, old - new):
+            return False
+    return True
 
 
 def _quotes(wanted, ads: dict[str, str]) -> list[dict]:
@@ -370,9 +397,10 @@ def _quotes(wanted, ads: dict[str, str]) -> list[dict]:
 
 
 def parse(text: str, known: set[str], links: set[str] = frozenset(), ads: dict[str, str] | None = None) -> dict:
-    """The AI's answer, checked: jobs that exist, quotes that are in their ad (ads: uid -> its text), and the actions Bliss may take (at most MAX_ACTIONS, no
-    repeats; the single "action" of earlier answers counts too). Not JSON: just a text. The JSON is found inside
-    whatever is around it (a sentence before it, a ```json fence), as in profile.read_cv."""
+    """The AI's answer, checked: jobs that exist, quotes that are in their ad (ads: uid -> its text), and the
+    actions Bliss may take (at most MAX_ACTIONS, no repeats; the single "action" of earlier answers counts too).
+    Not JSON: just a text. The JSON is found inside whatever is around it (a sentence before it, a ```json fence),
+    as in profile.read_cv."""
     found = re.search(r"\{.*\}", text, re.S)
     try:
         data = json.loads(found.group(0)) if found else None

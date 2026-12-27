@@ -212,3 +212,11 @@ def test_find_brings_at_most_two_passages_of_a_job_and_never_a_discarded_one(tmp
     uids = [uid for uid, _ in found(db, cfg, "kafka")]
     assert uids.count("lever:acme:1") == 2 and uids.count("lever:acme:2") == 1 and "lever:acme:3" not in uids
     assert len(found(db, cfg, "kafka", limit=1)) == 1
+
+
+@pytest.mark.parametrize("question", ["Que vagas são em empresas de videojogos?", "Which companies are in video games?"])
+def test_filler_words_of_a_question_do_not_rank_an_ad(question):
+    """Most ads are in English, so "que" was a rare word: any ad in Portuguese came before the right one."""
+    scores = search.bm25(question, ["O que fazemos nas empresas em que estás, e que são de todos",
+                                    "Which of the companies are in it", "We make great software"])
+    assert scores == [0, 0, 0]

@@ -24,6 +24,14 @@ from .text import contains_term, normalize
 log = logging.getLogger("jobradar")
 
 PASSAGE = 800  # characters: about a paragraph, one subject
+# words of a question that say nothing of its subject. Being rare doesn't tell them apart: with most ads in English,
+# "que" is a rare word, and any ad in Portuguese would come first
+FILLER = set("""a o as os um uma de do da dos das em no na nos nas ao aos e ou que qual quais quem onde como quando
+com sem por para pelo pela se sao ser estar esta estao tem ter teria ha nao so mais mas me meu minha eu isto
+vaga vagas emprego empregos empresa empresas oferta ofertas anuncio anuncios pede pedem oferece oferecem
+the an of in on at to for from with without by and or but not is are be was do does have has had can could would
+i me my it its this that these those which what who where when how any some there
+job jobs company companies ad ads ask asks offer offers""".split())
 
 
 def passages(job: dict) -> list[str]:
@@ -53,7 +61,7 @@ def bm25(question: str, texts: list[str], k1: float = 1.5, b: float = 0.75) -> l
     sizes = [sum(doc.values()) for doc in docs]
     average = sum(sizes) / len(docs) if any(sizes) else 1
     scores = [0.0] * len(docs)
-    for term in set(_terms(question)):
+    for term in set(_terms(question)) - FILLER:
         having = sum(term in doc for doc in docs)
         rarity = math.log(1 + (len(docs) - having + 0.5) / (having + 0.5))
         for i, doc in enumerate(docs):
