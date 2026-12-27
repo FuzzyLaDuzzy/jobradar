@@ -193,7 +193,9 @@ class Database:
     def __init__(self, path: Path | str = "jobradar.db"):
         self.path = str(path)
         self._lock = threading.Lock()
-        self.conn = sqlite3.connect(self.path, check_same_thread=False)
+        # no statement cache: two requests running the same SELECT at once would share one prepared statement, and
+        # one could get the other's job, or none
+        self.conn = sqlite3.connect(self.path, check_same_thread=False, cached_statements=0)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
         columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(jobs)")}

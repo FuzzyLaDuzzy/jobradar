@@ -268,8 +268,16 @@
     </section>
     <div v-if="(tab === 'todas' || tab === 'nova') && triageJobs.length" class="triage-cta">
       <span>{{ t('{n} vagas novas por decidir', { n: triageJobs.length }) }}</span>
-      <button class="btn primary" @click="openTriage">⚡ {{ t('Triagem rápida') }}</button>
+      <button class="btn primary" @click="openTriage(triageJobs)">⚡ {{ t('Triagem rápida') }}</button>
     </div>
+    <div v-if="tab === 'guardada' && savedOpen.length > 1" class="triage-cta">
+      <span>{{ t('{n} guardadas ainda publicadas', { n: savedOpen.length }) }}</span>
+      <button class="btn primary" @click="openTriage(savedOpen)">⚡ {{ t('Rever uma a uma') }}</button>
+    </div>
+    <p v-if="tab === 'guardada' && savedClosed.length" class="weak-line muted small">
+      {{ savedClosed.length === 1 ? t('1 guardada já não está publicada') : t('{n} guardadas já não estão publicadas', { n: savedClosed.length }) }}
+      <button type="button" class="btn ghost" @click="clearClosed">{{ t('Tirar das Guardadas') }}</button>
+    </p>
     <p v-if="weakCount" class="weak-line muted small">
       {{ showWeak ? (weakCount === 1 ? t('1 vaga com pouco encaixe na lista') : t('{n} vagas com pouco encaixe na lista', { n: weakCount }))
                   : (weakCount === 1 ? t('1 vaga com pouco encaixe escondida') : t('{n} vagas com pouco encaixe escondidas', { n: weakCount })) }}
@@ -606,7 +614,7 @@
   </div>
   </transition>
 
-  <!-- ⚡ triage: the new jobs one at a time, best first; keys or a swipe decide -->
+  <!-- ⚡ triage: the new jobs, or the saved ones, one at a time, best first; keys or a swipe decide -->
   <transition name="modal">
   <div class="modal" v-if="triage.open" @click.self="closeTriage()">
     <div class="sheet triage" role="dialog" :aria-label="t('Triagem')" tabindex="-1" ref="triage" @keydown="triageKey">
@@ -626,7 +634,7 @@
                  :class="{ dragging: triage.startX !== null, 'to-right': triage.dx > 40, 'to-left': triage.dx < -40 }"
                  :style="{ '--dx': triage.dx + 'px', '--rot': triage.dx / 25 + 'deg' }"
                  @pointerdown="swipeStart" @pointermove="swipeMove" @pointerup="swipeEnd" @pointercancel="swipeEnd">
-          <span class="stamp keep" aria-hidden="true" :style="{ opacity: Math.min(1, Math.max(0, triage.dx / 90)) }">{{ t('★ Guardar') }}</span>
+          <span class="stamp keep" aria-hidden="true" :style="{ opacity: Math.min(1, Math.max(0, triage.dx / 90)) }">{{ triageJob.status === 'guardada' ? t('★ Manter') : t('★ Guardar') }}</span>
           <span class="stamp drop" aria-hidden="true" :style="{ opacity: Math.min(1, Math.max(0, -triage.dx / 90)) }">{{ t('✕ Descartar') }}</span>
           <div class="title-row">
             <div class="score" :class="scoreClass(triageJob.score)" :title="scoreTitle(triageJob)" :style="{ '--offset': 100 - triageJob.score }">
@@ -662,7 +670,7 @@
         <button type="button" class="btn" @click="decide('descartada')">{{ t('✕ Descartar') }} <kbd>←</kbd></button>
         <button type="button" class="btn ghost" @click="decide(null)">{{ t('Saltar') }} <kbd>↓</kbd></button>
         <button type="button" class="btn" @click="decide('candidatei')">{{ t('✓ Candidatei-me') }} <kbd>C</kbd></button>
-        <button type="button" class="btn primary" @click="decide('guardada')">{{ t('★ Guardar') }} <kbd>→</kbd></button>
+        <button type="button" class="btn primary" @click="decide('guardada')">{{ triageJob.status === 'guardada' ? t('★ Manter') : t('★ Guardar') }} <kbd>→</kbd></button>
       </footer>
       <p class="triage-hint muted small">
         <button type="button" class="btn ghost" :disabled="!triage.history.length" @click="undoTriage">↶ {{ t('Desfazer') }} <kbd>Z</kbd></button>

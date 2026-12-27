@@ -489,7 +489,15 @@ const EN = {
   "Não foi possível guardar o perfil: {error}": "Couldn't save the profile: {error}",
   "Não foi possível abrir o perfil: {error}": "Couldn't open the profile: {error}",
   "O CV tem mais de 5 MB.": "The CV is larger than 5 MB.",
-  // ⚡ triage: the new jobs one at a time
+  // ⚡ triage: the new jobs, or the saved ones, one at a time
+  "{n} guardadas ainda publicadas": "{n} saved jobs still open",
+  "Rever uma a uma": "Review one by one",
+  "★ Manter": "★ Keep",
+  "1 guardada já não está publicada": "1 saved job is no longer listed",
+  "{n} guardadas já não estão publicadas": "{n} saved jobs are no longer listed",
+  "Tirar das Guardadas": "Remove from Saved",
+  "1 vaga saiu das Guardadas. Se voltar a ser publicada, aparece nas Novas.": "1 job left Saved. If it's posted again, it shows up in New.",
+  "{n} vagas saíram das Guardadas. Se voltarem a ser publicadas, aparecem nas Novas.": "{n} jobs left Saved. If they're posted again, they show up in New.",
   "{n} vagas novas por decidir": "{n} new jobs to decide on",
   "Triagem rápida": "Quick triage",
   "Triagem": "Triage",
@@ -1126,7 +1134,7 @@ createApp({
       toastAction: null, // the Undo of the message on screen, when it has one
       showWeak: false, // the new jobs with a low score (below scoring.WEAK), which wait behind a line
       showOld: false, // the new jobs seen more than OLD_DAYS ago, behind a line of their own
-      // ⚡ triage: the new jobs one at a time; history: what was decided, for Undo; dx: how far a finger dragged the card
+      // ⚡ triage: jobs one at a time; history: what was decided and the status before, for Undo; dx: how far a finger dragged the card
       triage: { open: false, queue: [], index: 0, history: [], dir: "", dx: 0, startX: null },
       // Bliss, the assistant: job is the one the conversation is about ({uid, title}); area is for the first suggestion
       bliss: { open: false, messages: loadBliss(), busy: false, job: null, about: false, area: "", draft: "",
@@ -1338,6 +1346,13 @@ createApp({
     triageJobs() {
       return this.visible.filter((j) => j.status === "nova" && j.active && !this.hidden(j))
         .sort((a, b) => b.score - a.score);
+    },
+    // the saved jobs: the open ones have a triage too, the closed ones leave the list together
+    savedOpen() {
+      return this.jobs.filter((j) => j.status === "guardada" && j.active).sort((a, b) => b.score - a.score);
+    },
+    savedClosed() {
+      return this.jobs.filter((j) => j.status === "guardada" && !j.active);
     },
     triageJob() {
       return this.triage.queue[this.triage.index] || null;
@@ -1580,7 +1595,8 @@ createApp({
       }
     },
 
-    async setStatus(job, status) {
+    // the status a job already has takes it back. undo: putting a job back isn't news, so no burst of colour
+    async setStatus(job, status, undo = false) {
       const off = APPLIED.includes(status) && status !== "candidatei" ? "candidatei" : "nova";
       const next = job.status === status ? off : status;
       const previous = job.status;
@@ -1594,15 +1610,15 @@ createApp({
         job.applied_at = saved.applied_at;
         job.saved_at = saved.saved_at;
         job.interviewed_at = saved.interviewed_at;
-        if (next !== previous) this.cheer(job, next);
+        if (next !== previous && !undo) this.cheer(job, next);
       } catch (e) {
         job.status = previous;
         this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
       }
     },
 
-    openTriage() {
-      this.triage = { open: true, queue: [...this.triageJobs], index: 0, history: [], dir: "", dx: 0, startX: null };
+    openTriage(jobs) {
+      this.triage = { open: true, queue: [...jobs], index: 0, history: [], dir: "", dx: 0, startX: null };
       this.$nextTick(() => this.$refs.triage && this.$refs.triage.focus());
     },
 
@@ -1611,16 +1627,17 @@ createApp({
       if (tab) this.tab = tab;
     },
 
-    // the job on screen: "guardada", "descartada" or "candidatei"; null skips it (it stays new)
+    // the job on screen: "guardada", "descartada" or "candidatei"; null skips it (it stays as it was)
     decide(status) {
       const tr = this.triage;
       const job = this.triageJob;
       if (!job) return;
       tr.dir = status === "descartada" ? "left" : status ? "right" : "up";
       tr.dx = 0;
-      tr.history.push({ job, status });
+      const before = job.status;
+      tr.history.push({ job, status, before });
       tr.index++;
-      if (status) this.setStatus(job, status);
+      if (status && status !== before) this.setStatus(job, status); // keeping a saved job changes nothing
       // the last one: a burst for a finished triage
       if (tr.index >= tr.queue.length) setTimeout(() => celebrate(innerWidth / 2, innerHeight / 2.4, "big"), 250);
     },
@@ -1629,10 +1646,20 @@ createApp({
       const tr = this.triage;
       const last = tr.history.pop();
       if (!last) return;
-      // the same status again puts the job back in New (setStatus toggles)
-      if (last.status && last.job.status === last.status) this.setStatus(last.job, last.status);
+      if (last.status !== last.before && last.job.status === last.status) this.setStatus(last.job, last.before, true);
       tr.dir = "back";
       tr.index--;
+    },
+
+    // the saved jobs that closed go back to New, out of sight while closed, and not to Discarded: a job posted again
+    // takes the old one's status, and the discarded ones teach the AI what you don't want
+    async clearClosed() {
+      const closed = this.savedClosed;
+      await Promise.all(closed.map((j) => this.setStatus(j, "nova")));
+      if (closed.some((j) => j.status !== "nova")) return; // setStatus said which error
+      const undo = () => Promise.all(closed.filter((j) => j.status === "nova").map((j) => this.setStatus(j, "guardada", true)));
+      this.showToast(closed.length === 1 ? this.t("1 vaga saiu das Guardadas. Se voltar a ser publicada, aparece nas Novas.")
+        : this.t("{n} vagas saíram das Guardadas. Se voltarem a ser publicadas, aparecem nas Novas.", { n: closed.length }), undo);
     },
 
     triageKey(e) {
