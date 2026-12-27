@@ -2524,7 +2524,7 @@ createApp({
           body: JSON.stringify({ messages: history, job: this.bliss.job && this.bliss.job.uid, auto: this.bliss.auto }),
         });
         for (const j of out.jobs) if (!this.jobs.some((x) => x.uid === j.uid)) this.jobs.push(j);
-        this.bliss.messages.push({ role: "bliss", text: out.text, jobs: out.jobs.map((j) => j.uid) });
+        this.bliss.messages.push({ role: "bliss", text: out.text, jobs: out.jobs.map((j) => j.uid), quotes: out.quotes || [] });
         said = this.bliss.messages[this.bliss.messages.length - 1]; // the list's own copy, as speaking compares it
         // each action is a card of its own: Confirm, or done at once with Undo
         for (const action of out.actions || []) {
@@ -3049,6 +3049,11 @@ createApp({
 
     blissJobs(m) {
       return (m.jobs || []).map((uid) => this.jobs.find((j) => j.uid === uid)).filter(Boolean);
+    },
+
+    blissQuotes(m) {
+      return (m.quotes || []).map((q) => ({ ...q, job: this.jobs.find((j) => j.uid === q.uid) })).filter((q) => q.job)
+        .map((q) => ({ ...q, from: [q.job.title, q.job.company].filter(Boolean).join(" · ") }));
     },
 
     // a job card in the chat: the job in the list, with its description open

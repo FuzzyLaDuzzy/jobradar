@@ -788,6 +788,8 @@ details[open] > summary::before { transform: rotate(45deg); }
 .bliss-msg.from-user .bliss-bubble { background: var(--accent); color: var(--accent-ink); border-radius: 14px 4px 14px 14px; }
 .bliss-msg.error .bliss-bubble { background: var(--warn-bg); color: var(--warn); }
 .bliss-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.bliss-quote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--accent); font-size: 13px; overflow-wrap: anywhere; }
+.bliss-quote cite { display: block; color: var(--muted); font-size: 12px; font-style: normal; }
 .bliss-jobs, .bliss-suggestions { display: grid; gap: 6px; margin-top: 8px; }
 .bliss-job {
   display: grid; gap: 2px; padding: 8px 10px; text-align: left; font: inherit; color: var(--text); cursor: pointer;

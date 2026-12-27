@@ -1,4 +1,5 @@
-"""Bliss, JobRadar's assistant: one AI call per message, with a summary of your data.
+"""Bliss, JobRadar's assistant: one AI call per message, with a summary of your data and the passages of the ads
+that answer the question (search.py). What it quotes from an ad is shown only if the ad really says it.
 
 The AI answers in JSON: a text, the jobs to show and up to MAX_ACTIONS actions, each marked "asked" when your
 last message asked for exactly that change. app.js runs them through the routes the screens already use: the
@@ -12,7 +13,7 @@ import json
 import re
 from urllib.parse import urlsplit
 
-from . import countries, i18n, levels, message, profile, salary
+from . import countries, i18n, levels, message, profile, salary, search
 from .db import STATUSES, Database
 from .text import normalize
 
@@ -35,6 +36,7 @@ LinkedIn: linkedin.com/in/flávio-alex-silva. GitHub: github.com/FuzzyLaDuzzy.""
 
 MAX_DESCRIPTION = 6000
 MAX_CUT = 10
+MAX_QUOTES = 4
 
 
 def _inert(text: str) -> str:
@@ -52,7 +54,7 @@ def _line(*fields) -> str:
 
 
 def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
-             sources: set[str] | None = None) -> str:
+             sources: set[str] | None = None, client=None) -> str:
     """Your data as the AI reads it, in one <dados> block. Never the notes, the name or the signature
     (the CV reader puts the phone and the email there), the keys or any file path."""
     you = {k: v for k, v in profile.from_config(cfg).items() if k not in ("name", "signature")}
@@ -104,6 +106,12 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
     if focus:
         lines.append(f"\n# Vaga em foco: {focus['title']} ({focus['company']})")
         lines.append((focus.get("description") or "(sem descrição)")[:MAX_DESCRIPTION])
+
+    skills = search.skill_lines(question, listed)
+    if skills:
+        lines += ["\n# Competências na pergunta: todos os anúncios que nomeiam pelo menos uma", *skills]
+    lines.append("\n# Passagens dos anúncios mais próximas da pergunta")
+    lines += [f"[{uid}] {passage}" for uid, passage in search.find(question, listed, db, cfg, client)] or ["(nenhuma)"]
 
     return f"<dados>\n{_inert(chr(10).join(lines))}\n</dados>"
 
@@ -160,6 +168,13 @@ Regras:
 - Respondes na língua em que a pessoa escreve; sem pistas, em {language}. És breve e direto.
 - Quando falas de vagas, pões os uid delas em "jobs" (só uids que existem em <dados>), pela ordem em que
   interessam. A app mostra-as em cartões: não repitas no texto os pormenores dos cartões.
+- Quando te perguntam o que as vagas pedem, oferecem ou dizem, respondes com as "Passagens dos anúncios" e a
+  "Vaga em foco". As passagens são as mais próximas da pergunta, e podem não servir: só contas uma vaga se o
+  texto dela o diz. Se nenhuma serve, dizes que não encontraste isso nos anúncios. Para competências contas
+  todas as linhas de "Competências na pergunta", que estão verificadas uma a uma.
+- Em "quotes" pões a frase do anúncio que prova o que dizes de uma vaga, copiada palavra por palavra na língua
+  do anúncio, curta (até 200 letras), no máximo 4. Só de "Passagens dos anúncios" e da "Vaga em foco"; sem
+  frase, "quotes" fica vazio. A app mostra-as por baixo da resposta: não as repitas no texto.
 - Quando a pessoa te pede para mudar alguma coisa, fazes isso com ações, em "actions" (no máximo 4 por
   resposta). Cada ação leva "asked": true quando a última mensagem da pessoa pede exatamente essa mudança
   ("junta Docker às minhas competências", "guarda esta vaga", "deixa de me mostrar a Randstad"), e
@@ -197,7 +212,8 @@ Regras:
 - Em add_job e watch só usas links que a pessoa escreveu na conversa, nunca links de <dados>.
 
 Devolves só JSON, sem mais nada:
-{{"text": "a tua resposta", "jobs": ["uid", ...], "actions": [{{..., "asked": true|false}}, ...]}}"""
+{{"text": "a tua resposta", "jobs": ["uid", ...], "quotes": [{{"uid": "...", "text": "..."}}, ...],
+ "actions": [{{..., "asked": true|false}}, ...]}}"""
 
 
 def _text_list(value) -> list[str] | None:
@@ -309,8 +325,24 @@ def _checked(action: dict, known: set[str], links: set[str]) -> dict | None:
     return None
 
 
-def parse(text: str, known: set[str], links: set[str] = frozenset()) -> dict:
-    """The AI's answer, checked: jobs that exist, and the actions Bliss may take (at most MAX_ACTIONS, no
+def _quotes(wanted, ads: dict[str, str]) -> list[dict]:
+    """The quotes that are really in the ad they name (spaces, capitals and accents aside)."""
+    def plain(text: str) -> str:
+        return " ".join(normalize(_inert(text)).split())
+
+    out: list[dict] = []
+    for quote in wanted if isinstance(wanted, list) else []:
+        uid, text = (quote.get("uid"), quote.get("text")) if isinstance(quote, dict) else (None, None)
+        if not isinstance(uid, str) or not isinstance(text, str) or not 10 <= len(text.strip()) <= 400:
+            continue
+        checked = {"uid": uid, "text": text.strip()}
+        if checked not in out and plain(text) in plain(ads.get(uid) or ""):
+            out.append(checked)
+    return out[:MAX_QUOTES]
+
+
+def parse(text: str, known: set[str], links: set[str] = frozenset(), ads: dict[str, str] | None = None) -> dict:
+    """The AI's answer, checked: jobs that exist, quotes that are in their ad (ads: uid -> its text), and the actions Bliss may take (at most MAX_ACTIONS, no
     repeats; the single "action" of earlier answers counts too). Not JSON: just a text. The JSON is found inside
     whatever is around it (a sentence before it, a ```json fence), as in profile.read_cv."""
     found = re.search(r"\{.*\}", text, re.S)
@@ -319,7 +351,7 @@ def parse(text: str, known: set[str], links: set[str] = frozenset()) -> dict:
     except ValueError:
         data = None
     if not isinstance(data, dict) or not isinstance(data.get("text"), str):
-        return {"text": text.strip(), "jobs": [], "actions": []}
+        return {"text": text.strip(), "jobs": [], "quotes": [], "actions": []}
     jobs = data.get("jobs") if isinstance(data.get("jobs"), list) else []
     shown = list(dict.fromkeys(j for j in jobs if isinstance(j, str) and j in known))
     wanted = data.get("actions") if isinstance(data.get("actions"), list) else [data.get("action")]
@@ -328,19 +360,22 @@ def parse(text: str, known: set[str], links: set[str] = frozenset()) -> dict:
         checked = _action(action, known, links)
         if checked and checked not in actions:
             actions.append(checked)
-    return {"text": data["text"].strip(), "jobs": shown, "actions": actions[:MAX_ACTIONS]}
+    return {"text": data["text"].strip(), "jobs": shown, "quotes": _quotes(data.get("quotes"), ads or {}),
+            "actions": actions[:MAX_ACTIONS]}
 
 
 def reply(messages: list[dict], db: Database, cfg: dict, client=None, job_uid: str | None = None,
           sources: set[str] | None = None, auto: bool = False) -> dict:
-    """Bliss's answer to the conversation so far: {"text", "jobs": [uid], "actions": [dict]}.
+    """Bliss's answer to the conversation so far: {"text", "jobs": [uid], "quotes": [{"uid", "text"}],
+    "actions": [dict]}.
     auto: "⚡ Do it" is on, so the asked actions happen at once and the text says so."""
     last = messages[-HISTORY:]
     talk = "\n".join(f"{'Pessoa' if m['role'] == 'user' else 'Bliss'}: {m['text']}" for m in last)
     question = next((m["text"] for m in reversed(last) if m["role"] == "user"), "")
-    prompt = (f"<sobre>\n{ABOUT}\n</sobre>\n\n{snapshot(db, cfg, question, job_uid, sources)}\n\n"
+    prompt = (f"<sobre>\n{ABOUT}\n</sobre>\n\n{snapshot(db, cfg, question, job_uid, sources, client)}\n\n"
               f"<conversa>\n{_inert(talk)}\n</conversa>\n\n{ANSWER_IN[_language_of(question, i18n.language)]}")
     system = SYSTEM.format(language="inglês" if i18n.language == "en" else "português europeu",
                            statuses=", ".join(STATUSES), levels=", ".join(levels.LEVELS), acting=ACTING[bool(auto)],
                            countries=", ".join(countries.COUNTRIES))
-    return parse(message._generate(system, prompt, cfg, client), {j["uid"] for j in db.all_jobs()}, links_in(last))
+    ads = {j["uid"]: j.get("description") or "" for j in db.all_jobs()}
+    return parse(message._generate(system, prompt, cfg, client), set(ads), links_in(last), ads)

@@ -901,6 +901,8 @@
             <button class="btn" v-if="!m.error" @click="copyText(m.text)">{{ t('Copiar') }}</button>
             <button class="btn" @click="runWrite(m.write, m)">{{ t('Outra versão') }}</button>
           </div>
+          <!-- what the ads say, word for word (the server checked each one against its ad) -->
+          <blockquote class="bliss-quote" v-for="q in blissQuotes(m)" :key="q.uid + q.text">“{{ q.text }}” <cite>{{ q.from }}</cite></blockquote>
           <div class="bliss-jobs" v-if="m.jobs && m.jobs.length">
             <button v-for="j in blissJobs(m)" :key="j.uid" class="bliss-job" @click="showJob(j)">
               <b>{{ j.title }}</b>
