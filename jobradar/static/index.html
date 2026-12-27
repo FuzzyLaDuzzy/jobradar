@@ -282,6 +282,7 @@
     </p>
     <div v-if="tab === 'candidatei' && stats[0].value" class="stats">
       <div v-for="(st, i) in stats" :key="st.label" class="stat" :style="{ '--i': i }"><b><count-up v-if="typeof st.value === 'number'" :value="st.value"></count-up><template v-else>{{ st.value }}</template></b><span>{{ st.label }}</span></div>
+      <button type="button" class="btn" @click="statsOpen = true">📈 {{ t('Estatísticas') }}</button>
     </div>
     <div v-if="!['cortadas', 'respostas'].includes(tab) && !loading && jobs.length && filtered.length === 0 && !weakCount && !oldCount" class="empty">
       <h2>{{ t('Nenhuma vaga com estes filtros') }}</h2>
@@ -551,6 +552,56 @@
         </li>
       </ul>
       <p class="muted small">{{ t('Quando aprenderes uma, acrescenta-a no 👤 Perfil: passa a dar pontos nas vagas que a pedem.') }}</p>
+    </div>
+  </div>
+  </transition>
+
+  <!-- 📈 how your applications went (applicationStats in app.js) -->
+  <transition name="modal">
+  <div class="modal" v-if="statsOpen" @click.self="statsOpen = false">
+    <div class="sheet form market" role="dialog" :aria-label="t('Como correm as tuas candidaturas')">
+      <header>
+        <h2>📈 {{ t('Como correm as tuas candidaturas') }}</h2>
+        <button type="button" class="btn icon" @click="statsOpen = false" :aria-label="t('Fechar')">✕</button>
+      </header>
+      <h3>{{ t('Até onde chegaram') }}</h3>
+      <ul class="bars even">
+        <li v-for="(s, i) in statsReached" :key="s.label" :style="{ '--i': i }">
+          <span class="bar-name">{{ s.label }}</span>
+          <span class="bar"><span class="have" :style="{ width: share(s.value) }"></span></span>
+          <span class="bar-count"><b>{{ s.value }}</b><template v-if="i"> · {{ share(s.value) }}</template></span>
+        </li>
+      </ul>
+      <p class="muted small">{{ t('Resposta é uma rejeição, uma entrevista ou um pedido de informação: o «recebemos a tua candidatura» automático não conta. Uma entrevista conta mesmo que depois te rejeitem.') }}</p>
+      <p v-if="appStats.days !== null">⏱ {{ appStats.days > 1 ? t('Metade das respostas chegou em {n} dias ou menos.', { n: appStats.days }) : t('Metade das respostas chegou até ao dia seguinte.') }}</p>
+
+      <h3>{{ t('Como estão agora') }}</h3>
+      <div class="stats">
+        <div v-for="(s, i) in statsNow" :key="s.label" class="stat" :style="{ '--i': i }"><b>{{ s.value }}</b><span>{{ s.label }}</span></div>
+      </div>
+
+      <template v-if="appStats.weeks.length">
+        <h3>{{ t('Enviadas por semana') }}</h3>
+        <div class="weeks">
+          <div v-for="w in appStats.weeks" :key="w.start" role="img" :aria-label="t('Semana de {date}: {n}', { date: shortDate(w.start), n: w.sent })"
+               :title="t('Semana de {date}: {n}', { date: shortDate(w.start), n: w.sent })">
+            <span>{{ w.sent || '' }}</span><i :style="{ height: 72 * w.sent / statsBusiest + 'px' }"></i>
+          </div>
+        </div>
+        <p class="weeks-ends muted small"><span v-if="appStats.weeks.length > 1">{{ shortDate(appStats.weeks[0].start) }}</span><span>{{ t('esta semana') }}</span></p>
+      </template>
+
+      <template v-if="appStats.sources.length">
+        <h3>{{ t('Onde te respondem') }}</h3>
+        <ul class="bars even">
+          <li v-for="(s, i) in appStats.sources" :key="s.source" :style="{ '--i': i }">
+            <span class="bar-name">{{ s.source ? sourceName(s.source) : t('Outros sites') }}</span>
+            <span class="bar"><span class="have" :style="{ width: 100 * s.replied / s.sent + '%' }"></span></span>
+            <span class="bar-count">{{ t('{n} de {total}', { n: s.replied, total: s.sent }) }}</span>
+          </li>
+        </ul>
+      </template>
+      <p v-if="appStats.byEmail" class="muted small">{{ t('Não entram as que a app só conhece pelo teu email ({n}), porque ele não diz em que site foram.', { n: appStats.byEmail }) }}</p>
     </div>
   </div>
   </transition>

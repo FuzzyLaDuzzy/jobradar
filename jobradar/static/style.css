@@ -254,7 +254,8 @@ button.badge.nudge:hover { text-decoration: underline; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-bottom: 12px; }
 .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; }
 .stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
-.stat span { color: var(--muted); font-size: 12.5px; }
+.stat > span { color: var(--muted); font-size: 12.5px; }
+@media (max-width: 720px) { .stats > .btn { grid-column: 1 / -1; } }
 
 .reason { margin: 9px 0 0; font-size: 13.5px; }
 details { margin-top: 8px; }
@@ -327,7 +328,15 @@ details textarea {
 .bar span { display: block; height: 100%; border-radius: 999px; background: var(--mid); }
 .bar span.have { background: var(--high); }
 .bar-count { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 720px) { .bars li { grid-template-columns: 1fr auto auto; } .bar { grid-column: 1 / -1; order: 3; } }
+/* 📈 statistics: the last column as wide in every row, so the bars compare */
+.market h3 { margin: 8px 0 0; font-size: 15px; }
+.bars.even li { grid-template-columns: minmax(110px, 30%) 1fr 6em; }
+.bars.even .bar-count { text-align: right; }
+.weeks { display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid var(--border); }
+.weeks > div { flex: 1; max-width: 44px; display: flex; flex-direction: column; align-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.weeks i { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--high); }
+.weeks-ends { display: flex; justify-content: space-between; margin: 0; }
+@media (max-width: 720px) { .bars li { grid-template-columns: 1fr auto auto; } .bars.even li { grid-template-columns: 1fr auto; } .bar { grid-column: 1 / -1; order: 3; } }
 
 /* 👤 profile */
 .sheet.profile { width: min(640px, 100%); }

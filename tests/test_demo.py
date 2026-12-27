@@ -142,3 +142,12 @@ def test_the_demos_follow_up_reminds_them_of_your_answer():
         console.log(JSON.stringify([await ask("POST", path + "?language=pt"), await ask("POST", path + "?language=en")]));""")
     assert "Respondi ao vosso email" in got[0]["text"] and "I replied to your email" in got[1]["text"], got
     assert not any("Candidatei-me" in a["text"] or "I applied" in a["text"] for a in got)
+
+
+def test_the_demo_remembers_an_interview_after_the_rejection():
+    got = ask_demo("""
+        const { uid } = (await ask("GET", "/api/jobs")).find((j) => j.status === "nova");
+        const out = [];
+        for (const status of ["entrevista", "rejeitada", "candidatei"]) out.push((await ask("PATCH", "/api/jobs/" + encodeURIComponent(uid), { status })).interviewed_at || null);
+        console.log(JSON.stringify(out));""")
+    assert got[0] and got == [got[0], got[0], None]

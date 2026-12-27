@@ -306,6 +306,8 @@
       job.status = body.status;
       if (["candidatei", "entrevista", "oferta", "rejeitada"].includes(body.status)) job.applied_at = job.applied_at || now();
       else if (["nova", "guardada"].includes(body.status)) job.applied_at = null;
+      if (["entrevista", "oferta"].includes(body.status)) job.interviewed_at = job.interviewed_at || now();
+      else if (["nova", "guardada", "candidatei"].includes(body.status)) job.interviewed_at = null;
     }
     if (typeof body.notes === "string") job.notes = body.notes;
     return job;

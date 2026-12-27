@@ -20,6 +20,74 @@ const SAVED_DAYS = 3; // a job saved for this long without applying gets a remin
 // (21/12/2026) came sooner, and the 9 later ones were all of jobs seen in the app's first four days
 const OLD_DAYS = 14;
 const daysSince = (when) => Math.floor((Date.now() - Date.parse(when)) / 86400000);
+const ANSWERS = ["rejeicao", "entrevista", "pedido"]; // what an email says when it isn't automatic (KINDS in jobradar/replies.py)
+const STATS_WEEKS = 16; // 📈 the weeks shown, this one last
+
+function mondayOf(time) {
+  const day = new Date(time);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return day;
+}
+
+// 📈 how your applications went. An interview counts for good, also after a rejection: from the emails, or from the
+// date you marked it. One was sent on the day you applied or on its first email, the earlier of the two.
+function applicationStats(jobs, conversations, now = Date.now()) {
+  const talks = new Map(conversations.map((c) => [c.job.uid, c]));
+  const stats = { sent: 0, replied: 0, interviews: 0, offers: 0, rejected: 0, waiting: 0, silent: 0, yours: 0, undated: 0, byEmail: 0 };
+  const waits = [];
+  const weeks = new Map();
+  const sources = new Map();
+  for (const job of jobs) {
+    if (!APPLIED.includes(job.status)) continue;
+    const { mails = [], outcome = "recebida" } = talks.get(job.uid) || {};
+    const answers = mails.filter((m) => m.direction === "in" && ANSWERS.includes(m.kind));
+    const dates = [job.applied_at, ...mails.map((m) => m.sent_at)].filter(Boolean).map((d) => Date.parse(d));
+    const start = dates.length ? Math.min(...dates) : null;
+    const replied = job.status !== "candidatei" || answers.length > 0;
+    stats.sent++;
+    if (replied) stats.replied++;
+    if (job.interviewed_at || ["entrevista", "oferta"].includes(job.status) || answers.some((m) => m.kind === "entrevista")) stats.interviews++;
+    if (job.status === "oferta") stats.offers++;
+
+    if (job.status === "rejeitada" || outcome === "rejeicao") stats.rejected++; // like 📬, before you accept the status
+    else if (job.status !== "candidatei" || outcome !== "recebida") stats.yours++;
+    else if (start === null) stats.undated++;
+    else if (now - Math.max(...dates) >= SILENT_DAYS * 86400000) stats.silent++;
+    else stats.waiting++;
+
+    // an answer with nothing before it: there's no telling how long it took
+    if (answers.length && Date.parse(answers[0].sent_at) > start) waits.push((Date.parse(answers[0].sent_at) - start) / 86400000);
+    if (start !== null) {
+      const week = mondayOf(start).getTime();
+      weeks.set(week, (weeks.get(week) || 0) + 1);
+    }
+    if (job.source === "email") {
+      stats.byEmail++; // the email doesn't say which site it was
+    } else {
+      const site = sources.get(job.source) || { source: job.source, sent: 0, replied: 0 };
+      site.sent++;
+      if (replied) site.replied++;
+      sources.set(job.source, site);
+    }
+  }
+
+  waits.sort((a, b) => a - b);
+  const middle = waits.length / 2;
+  stats.days = waits.length ? Math.round((waits[Math.ceil(middle) - 1] + waits[Math.floor(middle)]) / 2) : null;
+
+  stats.weeks = [];
+  for (const day = mondayOf(now); weeks.size && stats.weeks.length < STATS_WEEKS && day >= Math.min(...weeks.keys()); day.setDate(day.getDate() - 7)) {
+    stats.weeks.unshift({ start: day.getTime(), sent: weeks.get(day.getTime()) || 0 });
+  }
+
+  const sites = [...sources.values()].sort((a, b) => b.sent - a.sent || b.replied - a.replied);
+  const single = sites.filter((s) => s.sent === 1);
+  stats.sources = sites.filter((s) => s.sent > 1);
+  if (single.length) stats.sources.push({ source: "", sent: single.length, replied: single.filter((s) => s.replied).length });
+  return stats;
+}
+
 const THEME_KEY = "jobradar.theme"; // "light" or "dark"; none = follow the system (style.css)
 
 function savedTheme() {
@@ -214,6 +282,26 @@ const EN = {
   "Rejeitadas": "Rejected",
   "Sem resposta": "No reply yet",
   "Taxa de resposta": "Reply rate",
+  "Estatísticas": "Statistics",
+  "Como correm as tuas candidaturas": "How your applications are going",
+  "Até onde chegaram": "How far they got",
+  "Enviadas": "Sent",
+  "Com resposta": "Answered",
+  "Resposta é uma rejeição, uma entrevista ou um pedido de informação: o «recebemos a tua candidatura» automático não conta. Uma entrevista conta mesmo que depois te rejeitem.":
+    "An answer is a rejection, an interview or a question: the automatic “we got your application” doesn't count. An interview counts even if you are rejected later.",
+  "Metade das respostas chegou em {n} dias ou menos.": "Half of the answers came within {n} days.",
+  "Metade das respostas chegou até ao dia seguinte.": "Half of the answers came by the next day.",
+  "Como estão agora": "Where they stand now",
+  "Sem resposta há mais de {n} dias": "No reply for over {n} days",
+  "Sem data": "No date",
+  "Enviadas por semana": "Sent each week",
+  "Semana de {date}: {n}": "Week of {date}: {n}",
+  "esta semana": "this week",
+  "Onde te respondem": "Who answers you",
+  "Outros sites": "Other sites",
+  "{n} de {total}": "{n} of {total}",
+  "Não entram as que a app só conhece pelo teu email ({n}), porque ele não diz em que site foram.":
+    "The ones the app only knows from your email ({n}) are left out, because it doesn't say which site they were on.",
   "Sem resposta há {n} dias: escrever follow-up": "No reply for {n} days: write a follow-up",
   "Guardada há {n} dias: escrever a candidatura": "Saved {n} days ago: write the application",
   "1 vaga com pouco encaixe escondida": "1 job with a low score hidden",
@@ -1022,6 +1110,7 @@ createApp({
       follow: { open: false, company: "", busy: false, saving: false, followed: false, found: [], error: "" },
       justFollowed: [],
       marketOpen: false,
+      statsOpen: false,
       market: { jobs: 0, skills: [] },
       marketMissingOnly: false,
       profileOpen: false,
@@ -1061,7 +1150,7 @@ createApp({
     // a window is open: Bliss's button steps aside
     anyModal() {
       return this.sourcesOpen || this.settingsOpen || this.addOpen || this.keysOpen || this.follow.open ||
-        this.marketOpen || this.profileOpen || this.triage.open || this.pagesOpen;
+        this.marketOpen || this.statsOpen || this.profileOpen || this.triage.open || this.pagesOpen;
     },
     // 📌 the "Save to JobRadar" bookmark for this JobRadar (its address: the port, on a phone too; the folder
     // when it isn't served at the root, as the live demo)
@@ -1257,19 +1346,43 @@ createApp({
       const n = (status) => this.triage.history.filter((h) => h.status === status).length;
       return { saved: n("guardada"), discarded: n("descartada"), applied: n("candidatei"), skipped: n(null) };
     },
+    appStats() {
+      return applicationStats(this.jobs, this.mail.conversations);
+    },
     // the Applications tab's summary: how your applications went
     stats() {
-      const applied = this.jobs.filter((j) => APPLIED.includes(j.status));
-      const n = (status) => applied.filter((j) => j.status === status).length;
-      const replied = applied.length - n("candidatei");
+      const s = this.appStats;
       return [
-        { label: this.t("Candidaturas"), value: applied.length },
-        { label: this.t("Entrevistas"), value: n("entrevista") },
-        { label: this.t("Ofertas"), value: n("oferta") },
-        { label: this.t("Rejeitadas"), value: n("rejeitada") },
-        { label: this.t("Sem resposta"), value: n("candidatei") },
-        { label: this.t("Taxa de resposta"), value: applied.length ? Math.round((100 * replied) / applied.length) + "%" : "–" },
+        { label: this.t("Candidaturas"), value: s.sent },
+        { label: this.t("Entrevistas"), value: s.interviews },
+        { label: this.t("Ofertas"), value: s.offers },
+        { label: this.t("Rejeitadas"), value: s.rejected },
+        { label: this.t("Sem resposta"), value: s.sent - s.replied },
+        { label: this.t("Taxa de resposta"), value: this.share(s.replied) },
       ];
+    },
+    // 📈 the window: how far they got, and where they stand now
+    statsReached() {
+      const s = this.appStats;
+      return [
+        { label: this.t("Enviadas"), value: s.sent },
+        { label: this.t("Com resposta"), value: s.replied },
+        { label: this.t("Entrevista"), value: s.interviews },
+        { label: this.t("Oferta"), value: s.offers },
+      ];
+    },
+    statsNow() {
+      const s = this.appStats;
+      return [
+        { label: this.t("Rejeitadas"), value: s.rejected },
+        { label: this.t("Em análise"), value: s.waiting },
+        { label: this.t("Sem resposta há mais de {n} dias", { n: SILENT_DAYS }), value: s.silent },
+        { label: this.t("À tua espera"), value: s.yours },
+        { label: this.t("Sem data"), value: s.undated },
+      ].filter((x) => x.value);
+    },
+    statsBusiest() {
+      return Math.max(...this.appStats.weeks.map((w) => w.sent));
     },
   },
 
@@ -1480,6 +1593,7 @@ createApp({
         });
         job.applied_at = saved.applied_at;
         job.saved_at = saved.saved_at;
+        job.interviewed_at = saved.interviewed_at;
         if (next !== previous) this.cheer(job, next);
       } catch (e) {
         job.status = previous;
@@ -1583,6 +1697,11 @@ createApp({
       } finally {
         job[kind + "Busy"] = false;
       }
+    },
+
+    // out of all the applications sent
+    share(n) {
+      return this.appStats.sent ? Math.round((100 * n) / this.appStats.sent) + "%" : "–";
     },
 
     tabOf(job) {

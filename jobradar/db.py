@@ -192,11 +192,14 @@ class Database:
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(SCHEMA)
         columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(jobs)")}
-        for name, kind in (("matches", "INTEGER DEFAULT 1"), ("logo", "TEXT"), ("applied_at", "TEXT"), ("saved_at", "TEXT")):
+        for name, kind in (("matches", "INTEGER DEFAULT 1"), ("logo", "TEXT"), ("applied_at", "TEXT"), ("saved_at", "TEXT"),
+                           ("interviewed_at", "TEXT")):
             if name not in columns:  # databases created by older versions
                 self.conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {kind}")
                 if name == "saved_at":  # the real date is unknown: the ones saved by then count from now
                     self.conn.execute("UPDATE jobs SET saved_at = ? WHERE status = 'guardada'", (_now(),))
+                elif name == "interviewed_at":
+                    self.conn.execute("UPDATE jobs SET interviewed_at = ? WHERE status IN ('entrevista', 'oferta')", (_now(),))
         self.conn.commit()
 
     # --- jobs -------------------------------------------------------------
@@ -252,7 +255,7 @@ class Database:
             return 0
         with self._lock:
             old = [dict(r) for r in self.conn.execute(
-                "SELECT uid, company, title, location, status, notes, applied_at, saved_at FROM jobs "
+                "SELECT uid, company, title, location, status, notes, applied_at, saved_at, interviewed_at FROM jobs "
                 "WHERE source = ? AND active = 0 AND (status != 'nova' OR notes != '') ORDER BY last_seen DESC",
                 (source,))]
             moved = 0
@@ -264,12 +267,12 @@ class Database:
                     continue
                 old.remove(match)
                 flags = json.loads(new["flags"] or "{}") | {"reposted": True}
-                self.conn.execute("UPDATE jobs SET status = ?, notes = ?, applied_at = ?, saved_at = ?, flags = ? "
-                                  "WHERE uid = ?", (match["status"], match["notes"], match["applied_at"],
-                                                    match["saved_at"], json.dumps(flags), uid))
+                self.conn.execute("UPDATE jobs SET status = ?, notes = ?, applied_at = ?, saved_at = ?, interviewed_at = ?, "
+                                  "flags = ? WHERE uid = ?", (match["status"], match["notes"], match["applied_at"],
+                                                              match["saved_at"], match["interviewed_at"], json.dumps(flags), uid))
                 # the old copy is closed and out of the list: everything you had on it is on the new one now
                 self.conn.execute("UPDATE jobs SET status = 'nova', notes = '', applied_at = NULL, saved_at = NULL, "
-                                  "matches = 0 WHERE uid = ?", (match["uid"],))
+                                  "interviewed_at = NULL, matches = 0 WHERE uid = ?", (match["uid"],))
                 self.conn.execute("UPDATE replies SET job_uid = ? WHERE job_uid = ?", (uid, match["uid"]))
                 moved += 1
             self.conn.commit()
@@ -341,6 +344,10 @@ class Database:
                                   (applied_at or _now(), uid))
             elif status in ("nova", "guardada"):  # un-applied; a later rejection (descartada) keeps the date
                 self.conn.execute("UPDATE jobs SET applied_at = NULL WHERE uid = ?", (uid,))
+            if status in ("entrevista", "oferta"):  # a rejection later on keeps it: 📈 counts how far each one got
+                self.conn.execute("UPDATE jobs SET interviewed_at = COALESCE(interviewed_at, ?) WHERE uid = ?", (_now(), uid))
+            elif status in ("nova", "guardada", "candidatei"):
+                self.conn.execute("UPDATE jobs SET interviewed_at = NULL WHERE uid = ?", (uid,))
             if status == "guardada":
                 self.conn.execute("UPDATE jobs SET saved_at = COALESCE(saved_at, ?) WHERE uid = ?", (_now(), uid))
             elif status == "nova":

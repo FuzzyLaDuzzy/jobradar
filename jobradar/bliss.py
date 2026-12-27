@@ -24,7 +24,7 @@ porquê no separador ✂ Cortadas. Dá a cada vaga uma pontuação de encaixe co
 com uma chave de IA, uma avaliação da IA). Guarda o estado de cada candidatura (nova, guardada, candidatei,
 entrevista, oferta, rejeitada, descartada), lembra o seguimento ao fim de 7 dias e escreve mensagens de
 candidatura. Tem a ⚡ Triagem rápida (as vagas novas uma a uma), o 📊 Mercado (as competências mais pedidas),
-o 👤 Perfil (lido do CV) e funciona em português e em inglês. Com o Gmail ligado (opcional), o separador
+as 📈 Estatísticas das candidaturas (no separador Candidaturas), o 👤 Perfil (lido do CV) e funciona em português e em inglês. Com o Gmail ligado (opcional), o separador
 📬 Respostas junta os emails das empresas às candidaturas e tem uma caixa para lhes responder: a resposta fica
 nos rascunhos do Gmail, onde a pessoa a revê e envia. Tu não vês esses emails.
 
