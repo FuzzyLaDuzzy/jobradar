@@ -49,15 +49,19 @@ def test_bm25_no_texts():
 
 # --- skills -----------------------------------------------------------------
 def test_the_skills_a_question_names_are_checked_in_every_ad():
-    jobs = [ad("a", "Docker e Linux"), ad("b", "Docker e Angular"), ad("c", "Angular"), ad("d", "Excel")]
+    jobs = [ad("a", "Docker e Linux"), ad("b", "Docker e Angular"), ad("c", "Angular"), ad("d", "Excel"),
+            ad("e", "Docker"), {**ad("f", "Docker"), "active": 0}]
     assert search.skill_lines("quais pedem Docker mas não Angular?", jobs) == [
-        "a | Angular: não | Docker: sim", "b | Angular: sim | Docker: sim", "c | Angular: sim | Docker: não"]
+        "Angular: sim, Docker: sim: b",   # already sorted: the AI only picks a group
+        "Angular: sim, Docker: não: c",
+        "Angular: não, Docker: sim: a, e",
+        "já não publicadas, fora da lista: 1"]   # f: only counted, or some answers brought it and others didn't
     assert search.skill_lines("which jobs train me?", jobs) == []
 
 
 def test_a_skill_in_the_title_counts_and_an_ad_without_text_says_so():
     assert search.skill_lines("vagas de Java", [ad("a", "", title="Java Developer"), ad("b", "")]) == [
-        "a | Java: sim", "por verificar, sem texto no anúncio: 1"]
+        "Java: sim: a", "por verificar, sem texto no anúncio: 1"]
 
 
 # --- embeddings -------------------------------------------------------------

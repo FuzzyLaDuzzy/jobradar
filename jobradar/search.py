@@ -71,21 +71,32 @@ def bm25(question: str, texts: list[str], k1: float = 1.5, b: float = 0.75) -> l
 
 
 def skill_lines(question: str, jobs: list[dict]) -> list[str]:
-    """For the skills the question names, which ads name each: one line per ad with at least one of them. "Docker
-    but not Angular" needs every right ad, and a search by likeness only brings the closest ones."""
+    """For the skills the question names, which ads name each: one line per answer ("Docker: sim, Angular: não"), with
+    all its published ads. "Docker but not Angular" needs every right ad, and a search by likeness only brings the
+    closest ones.
+    Sorted here because the AI, given a line per ad, picked different ads each time."""
     asked = normalize(question)
     skills = [(name, words) for name, _, words in CATALOG if any(contains_term(asked, w) for w in words)]
     if not skills:
         return []
-    lines, unread = [], 0
+    groups: dict[tuple, list[str]] = {}
+    unread = closed = 0
     for job in jobs:
         text = normalize(f"{job.get('title') or ''}\n{job.get('description') or ''}")
         has = [any(contains_term(text, w) for w in words) for _, words in skills]
         if any(has):
-            lines.append(" | ".join([job["uid"], *(f"{name}: {'sim' if yes else 'não'}"
-                                                   for (name, _), yes in zip(skills, has))]))
+            if job.get("active", True):
+                groups.setdefault(tuple(has), []).append(job["uid"])
+            else:
+                closed += 1
         elif not (job.get("description") or "").strip():
             unread += 1
+    lines = []
+    for has, uids in sorted(groups.items(), reverse=True):
+        answer = ", ".join(f"{name}: {'sim' if yes else 'não'}" for (name, _), yes in zip(skills, has))
+        lines.append(f"{answer}: {', '.join(uids)}")
+    if closed:
+        lines.append(f"já não publicadas, fora da lista: {closed}")
     return lines + ([f"por verificar, sem texto no anúncio: {unread}"] if unread else [])
 
 

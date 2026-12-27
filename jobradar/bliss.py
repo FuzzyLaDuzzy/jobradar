@@ -109,7 +109,7 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
 
     skills = search.skill_lines(question, listed)
     if skills:
-        lines += ["\n# Competências na pergunta: todos os anúncios que nomeiam pelo menos uma", *skills]
+        lines += ["\n# Competências na pergunta: todos os anúncios que nomeiam pelo menos uma, por grupos", *skills]
     lines.append("\n# Passagens dos anúncios mais próximas da pergunta")
     # each on one line: a line of an ad can't pass for another ad's passage or for a section
     lines += [f"[{uid}] {' / '.join(passage.splitlines())}"
@@ -174,8 +174,10 @@ Regras:
   interessam. A app mostra-as em cartões: não repitas no texto os pormenores dos cartões.
 - Quando te perguntam o que as vagas pedem, oferecem ou dizem, respondes com as "Passagens dos anúncios" e a
   "Vaga em foco". As passagens são as mais próximas da pergunta, e podem não servir: só contas uma vaga se o
-  texto dela o diz. Se nenhuma serve, dizes que não encontraste isso nos anúncios. Para competências contas
-  todas as linhas de "Competências na pergunta", que estão verificadas uma a uma.
+  texto dela o diz. Se nenhuma serve, dizes que não encontraste isso nos anúncios. Para competências, a
+  resposta está em "Competências na pergunta", já verificada: escolhes os grupos que respondem à pergunta e pões
+  em "jobs" todos os uid desses grupos, sem saltar nenhum e sem juntar outros, mesmo que as passagens não falem
+  deles. No texto não as contas nem as listas: a app mostra-as todas em cartões.
 - Em "quotes" pões a frase do anúncio que prova o que dizes de uma vaga, copiada palavra por palavra na língua
   do anúncio, curta (até 200 letras), no máximo 4. Só de "Passagens dos anúncios" e da "Vaga em foco"; sem
   frase, "quotes" fica vazio. A app mostra-as por baixo da resposta: não as repitas no texto.
