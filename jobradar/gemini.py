@@ -105,7 +105,7 @@ def embed(texts: list[str], client: httpx.Client | None = None, api_key: str | N
     body = {"requests": [{"model": name, "content": {"parts": [{"text": text}]}, "outputDimensionality": EMBED_SIZE}
                          for text in texts]}
     own = client is None
-    client = client or httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0))
+    client = client or httpx.Client(timeout=httpx.Timeout(15.0, connect=5.0))
     try:
         resp = client.post(EMBED.format(model=EMBED_MODEL), json=body,
                            headers={"x-goog-api-key": api_key or os.environ.get("GEMINI_API_KEY", "")})

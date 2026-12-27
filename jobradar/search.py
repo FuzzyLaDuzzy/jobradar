@@ -13,6 +13,7 @@ import os
 import re
 from array import array
 from collections import Counter
+from operator import mul
 
 from . import gemini
 from .db import Database
@@ -130,3 +131,44 @@ def index(db: Database, cfg: dict, client=None) -> int:
         db.save_vectors(dict(zip(batch, map(_pack, vectors))))
         done += len(batch)
     return done
+
+
+# --- both together ----------------------------------------------------------
+def _by_meaning(question: str, hashes: list[str], db: Database, cfg: dict, client) -> list[float | None]:
+    """How close each passage is to the question (None: no vector yet). All None when Gemini can't answer."""
+    vectors = db.vectors() if _has_embeddings(cfg) else {}
+    if not any(h in vectors for h in hashes):
+        return [None] * len(hashes)
+    try:
+        asked = unpack(_pack(gemini.embed([f"task: search result | query: {question}"], client=client)[0]))
+    except gemini.GeminiError as exc:
+        log.warning("O Bliss pesquisou só pelas palavras: %s", exc)
+        return [None] * len(hashes)
+    # ponytail: compares with every passage (some hundreds: milliseconds); a vector index if it reaches tens of thousands
+    return [sum(map(mul, asked, unpack(vectors[h]))) if h in vectors else None for h in hashes]
+
+
+def find(question: str, jobs: list[dict], db: Database, cfg: dict, client=None, limit: int = 12,
+         ways: tuple[str, ...] = ("words", "meaning")) -> list[tuple[str, str]]:
+    """The passages that answer the question best, as (uid, passage). Each way puts them in its own order, and the
+    two are joined by position (reciprocal rank fusion), because their scores aren't on the same scale."""
+    texts = [(job, p) for job in jobs for p in passages(job)]
+    documents = [_document(job, p) for job, p in texts]
+    orders = []
+    if "words" in ways:
+        orders.append([score or None for score in bm25(question, documents)])
+    if "meaning" in ways:
+        orders.append(_by_meaning(question, [_hash(d) for d in documents], db, cfg, client))
+    points: Counter = Counter()
+    for scores in orders:
+        ranked = sorted((i for i, s in enumerate(scores) if s is not None), key=lambda i: -scores[i])
+        for place, i in enumerate(ranked, 1):
+            points[i] += 1 / (60 + place)
+    found: list[tuple[str, str]] = []
+    per_job: Counter = Counter()
+    for i, _ in points.most_common():
+        uid = texts[i][0]["uid"]
+        if per_job[uid] < 2 and len(found) < limit:  # two passages say enough of one job: room for the others
+            per_job[uid] += 1
+            found.append((uid, texts[i][1]))
+    return found

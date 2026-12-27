@@ -153,3 +153,62 @@ def test_a_search_for_jobs_ends_with_the_ads_ready_to_search(tmp_path, cfg, monk
     monkeypatch.setattr(search, "index", lambda db, cfg, client=None: seen.append(client) or 0)
     refresh.score_new(cfg, db, "client")
     assert seen == ["client"]
+
+
+# --- both together ----------------------------------------------------------
+def found(db, cfg, question, client=None, **more):
+    return search.find(question, search.searchable(db, cfg), db, cfg, client, **more)
+
+
+def test_find_by_meaning_reaches_another_language(tmp_path, cfg, make_client, google):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "You get training from day one")
+    add(db, "2", "Bom salário")
+    search.index(db, cfg, make_client(google))
+    uid, text = found(db, cfg, "que vagas dão formação?", make_client(google))[0]
+    assert (uid, text) == ("lever:acme:1", "You get training from day one")
+    assert google.texts[-1] == "task: search result | query: que vagas dão formação?"
+    assert found(db, cfg, "que vagas dão formação?", make_client(google), ways=("words",)) == []
+
+
+def test_find_puts_first_what_both_ways_agree_on(tmp_path, cfg, make_client, google):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "training")             # by meaning only
+    add(db, "2", "formação e kafka")     # by both
+    add(db, "3", "kafka")                # by the words only
+    search.index(db, cfg, make_client(google))
+    assert found(db, cfg, "formação kafka", make_client(google))[0][0] == "lever:acme:2"
+
+
+@pytest.mark.parametrize("status", [429, 503, 500])
+def test_find_still_works_by_the_words_when_gemini_fails(tmp_path, cfg, make_client, google, status):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "Damos formação")
+    search.index(db, cfg, make_client(google))
+    google.status = status
+    assert found(db, cfg, "formação", make_client(google)) == [("lever:acme:1", "Damos formação")]
+
+
+def test_find_reaches_a_new_ad_that_has_no_vector_yet(tmp_path, cfg, make_client, google):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "Damos formação")
+    search.index(db, cfg, make_client(google))
+    add(db, "2", "Kafka todos os dias")
+    assert "lever:acme:2" in [uid for uid, _ in found(db, cfg, "kafka", make_client(google))]
+
+
+def test_find_asks_google_nothing_when_no_ad_has_a_vector(tmp_path, cfg, make_client, google):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "Damos formação")
+    assert found(db, cfg, "formação", make_client(google)) and google.requests == []
+
+
+def test_find_brings_at_most_two_passages_of_a_job_and_never_a_discarded_one(tmp_path, cfg, make_client, google):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "\n".join("kafka " + "x" * 700 for _ in range(5)))
+    add(db, "2", "kafka")
+    add(db, "3", "kafka", title="Outra")
+    db.update("lever:acme:3", status="descartada")
+    uids = [uid for uid, _ in found(db, cfg, "kafka")]
+    assert uids.count("lever:acme:1") == 2 and uids.count("lever:acme:2") == 1 and "lever:acme:3" not in uids
+    assert len(found(db, cfg, "kafka", limit=1)) == 1
