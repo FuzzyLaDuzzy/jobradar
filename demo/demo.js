@@ -28,8 +28,8 @@
   const tech = (job) => (job.reasons[job.reasons.length - 1] || "").split(", ").filter((s) => s && s !== "zona preferida");
   const mine = (job) => tech(job).filter((t) => state.profile.skills.some((s) => norm(s) === norm(t)));
   const named = (list) => list.map((s) => D.names[s] || s);
-  // whether a text (already norm'd) names a term: short ones ("c", "sql") only as a word of their own
-  const says = (n, term) => (norm(term).length > 3 ? n.includes(norm(term)) : n.split(/[^a-z0-9#+]+/).includes(norm(term)));
+  // whether a text (already norm'd) names a term, as a word of its own: JavaScript isn't Java
+  const says = (n, term) => new RegExp(`(^|[^a-z0-9#+])${norm(term).replace(/[^a-z0-9 ]/g, "\\$&")}s?(?![a-z0-9#+])`).test(n);
   const join = (list) => (list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + L(" e ", " and ") + list[list.length - 1]);
 
   // ---- the answers ----

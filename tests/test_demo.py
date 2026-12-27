@@ -207,3 +207,10 @@ def test_bliss_in_the_demo_still_writes_when_the_request_names_a_skill():
     got = ask_demo("""console.log(JSON.stringify(await ask("POST", "/api/bliss",
         { messages: [{ role: "user", text: "Escreve uma carta que fale de Python para a Minho Robotics" }] })));""")
     assert [a["type"] for a in got["actions"]] == ["write"]
+
+
+def test_bliss_in_the_demo_compares_whole_words():
+    got = ask_demo("""
+        const say = async (text) => (await ask("POST", "/api/bliss", { messages: [{ role: "user", text }] })).jobs.map((j) => j.title);
+        console.log(JSON.stringify([await say("Which jobs ask for JavaScript?"), await say("Which ask for Java?"), await say("Which ask for LLMs?")]));""")
+    assert got[0] == [] and got[1] == ["Backend Developer (Java)"] and got[2]  # JavaScript isn't Java
