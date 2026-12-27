@@ -151,3 +151,59 @@ def test_the_demo_remembers_an_interview_after_the_rejection():
         for (const status of ["entrevista", "rejeitada", "candidatei"]) out.push((await ask("PATCH", "/api/jobs/" + encodeURIComponent(uid), { status })).interviewed_at || null);
         console.log(JSON.stringify(out));""")
     assert got[0] and got == [got[0], got[0], None]
+
+
+def test_the_demo_shows_the_salary_in_the_language_of_the_page():
+    got = ask_demo("""
+        const pay = async () => (await ask("GET", "/api/jobs")).filter((j) => j.salary).map((j) => j.salary.text);
+        const pt = await pay();
+        await ask("PUT", "/api/language", { language: "en" });
+        console.log(JSON.stringify([pt, await pay()]));""")
+    assert got[0] and all(text.endswith("€/mês") for text in got[0]), got
+    assert all(text.endswith("€/month") for text in got[1]), got
+
+
+def test_the_demo_has_saved_jobs_to_review_a_closed_one_and_one_not_confirmed():
+    # so the Saved tab shows its triage, its "no longer listed" line and "Not confirmed since…"
+    jobs = [j for j in ask_demo('console.log(JSON.stringify(await ask("GET", "/api/jobs")));') if j["status"] == "guardada"]
+    still_open = [j for j in jobs if j["active"]]
+    assert len(still_open) > 1 and len(jobs) > len(still_open)
+    assert any(j["unconfirmed"] for j in still_open) and not all(j["unconfirmed"] for j in still_open)
+
+
+def test_bliss_in_the_demo_quotes_only_what_the_ads_say():
+    got = ask_demo("""
+        const say = async (text) => ask("POST", "/api/bliss", { messages: [{ role: "user", text }] });
+        const jobs = Object.fromEntries((await ask("GET", "/api/jobs")).map((j) => [j.uid, j.description]));
+        console.log(JSON.stringify({ jobs, training: await say("Que vagas dão formação?"), english: await say("Which jobs offer training?"),
+          skills: await say("Quais pedem Docker mas não Kubernetes?"), first: await say("Que vagas devo ver primeiro?") }));""")
+    ads = got["jobs"]
+    for answer in (got["training"], got["english"]):
+        uids = [j["uid"] for j in answer["jobs"]]
+        assert answer["quotes"] and all(q["text"] in ads[q["uid"]] and "raining" in q["text"] for q in answer["quotes"])
+        assert set(uids) == {uid for uid in uids if "raining budget" in ads[uid]} and 0 < len(uids) < len(ads)
+    skills = [ads[j["uid"]] for j in got["skills"]["jobs"]]
+    assert skills and all("Docker" in ad and "Kubernetes" not in ad for ad in skills)
+    assert got["first"]["jobs"] and not got["first"]["quotes"]  # the answers of before stay as they were
+
+
+@pytest.mark.parametrize("question, right", [
+    ("Quais não pedem Docker?", lambda ad: "• Docker" not in ad),
+    ("Which jobs don't ask for Docker?", lambda ad: "• Docker" not in ad),
+    ("Which ask for Python but not Docker?", lambda ad: "• Python" in ad and "• Docker" not in ad),
+    ("Quais não pedem Docker mas pedem Python?", lambda ad: "• Python" in ad and "• Docker" not in ad),
+    ("Quais pedem Docker ou Java?", lambda ad: "• Docker" in ad or "• Java" in ad.splitlines()),
+    ("Que vagas não dão formação?", lambda ad: "Training budget" not in ad),
+])
+def test_bliss_in_the_demo_shows_every_ad_that_answers_and_no_other(question, right):
+    got = ask_demo("""
+        const jobs = (await ask("GET", "/api/jobs")).filter((j) => j.active && !["descartada", "rejeitada"].includes(j.status));
+        const answer = await ask("POST", "/api/bliss", { messages: [{ role: "user", text: %s }] });
+        console.log(JSON.stringify([jobs.map((j) => [j.uid, j.description]), answer.jobs.map((j) => j.uid)]));""" % json.dumps(question))
+    assert set(got[1]) == {uid for uid, ad in got[0] if right(ad)} and got[1]
+
+
+def test_bliss_in_the_demo_still_writes_when_the_request_names_a_skill():
+    got = ask_demo("""console.log(JSON.stringify(await ask("POST", "/api/bliss",
+        { messages: [{ role: "user", text: "Escreve uma carta que fale de Python para a Minho Robotics" }] })));""")
+    assert [a["type"] for a in got["actions"]] == ["write"]

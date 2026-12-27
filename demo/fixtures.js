@@ -4,7 +4,7 @@
   const ago = (days) => new Date(Date.now() - days * DAY).toISOString().slice(0, 10);
   const seen = (days) => new Date(Date.now() - days * DAY).toISOString().slice(0, 19) + "+00:00";
 
-  // [company, title, place, source, score, status, days ago, contract, work model, reasons, salary, years]
+  // [company, title, place, source, score, status, days ago, contract, work model, reasons, salary, years, other fields]
   const rows = [
     ["Minho Robotics", "Junior Backend Engineer (Python)", "Braga", "workable", 88, "nova", 2, "Full-time", "hybrid",
       ["júnior/estágio", "zona preferida", "python, fastapi, sql, docker"], [1400, 1800], 0],
@@ -41,6 +41,18 @@
     // a weak one (under scoring.WEAK): the New tab hides it behind "1 job with a low score hidden · Show"
     ["Atlântico Health", "SAP ABAP Developer", "Famalicão", "smartrecruiters:AtlanticoHealth", 16, "nova", 6, "Full-time",
       "on-site", ["sap, abap"], null, 3],
+    // ★ Saved: one from a site that stopped being read ("Not confirmed since…") and one that closed
+    ["Ponte de Lima Labs", "Junior Python Developer", "Braga", "recruitee:pontedelimalabs", 74, "guardada", 9, "Full-time",
+      "hybrid", ["júnior/estágio", "zona preferida", "python, sql, git"], null, 0, { unconfirmed: seen(5) }],
+    ["Gerês Games", "Tools Programmer (Python)", "Braga", "sapo", 63, "guardada", 20, "Full-Time", "on-site",
+      ["zona preferida", "python, c#"], null, 0, { active: false }],
+    // older applications, so 📈 Statistics has something to count
+    ["Guimarães Web", "Junior Web Developer", "Guimarães", "workable", 60, "rejeitada", 24, "Full-time", "hybrid",
+      ["júnior/estágio", "zona preferida", "typescript, css"], null, 0],
+    ["Bom Jesus Fintech", "Data Engineer Trainee", "Braga", "workable", 71, "rejeitada", 31, "Internship", "on-site",
+      ["júnior/estágio", "zona preferida", "sql, python"], null, 0],
+    ["Cávado Software", "Backend Developer (Node)", "Barcelos", "smartrecruiters:CavadoSoftware", 68, "candidatei", 38,
+      "Full-time", "hybrid", ["zona preferida", "node, typescript, postgresql"], null, 1],
   ];
 
   const SKILLS_TEXT = {
@@ -51,16 +63,18 @@
     php: "PHP", mlops: "MLOps", devops: "DevOps", "test automation": "test automation", data: "data modelling",
     "data engineering": "data pipelines", sap: "SAP", abap: "ABAP",
   };
+  const TRAINING = ["Minho Robotics", "Norte AI", "Sé Analytics", "Lusitânia Cloud"]; // so Bliss has ads to tell apart
   const describe = (company, title, place, reasons) => {
     const tech = (reasons[reasons.length - 1] || "").split(", ").map((s) => SKILLS_TEXT[s] || s).filter(Boolean);
     return `About ${company}\n${company} is a fictional company made up for JobRadar's demo, based in ${place}.\n\n` +
       `The role\nAs ${title}, you'll join a small team that ships every week and reviews code together.\n\n` +
       `What you'll use\n${tech.map((t) => "• " + t).join("\n")}\n\n` +
-      `What we offer\n• Mentoring from day one\n• Hybrid work and flexible hours\n• Training budget and conference days`;
+      `What we offer\n• Mentoring from day one\n• Hybrid work and flexible hours\n• ` +
+      (TRAINING.includes(company) ? "Training budget and conference days" : "Health insurance and 25 days of holidays");
   };
 
   const job = (r, i) => {
-    const [company, title, place, source, score, status, days, contract, model, reasons, pay, years] = r;
+    const [company, title, place, source, score, status, days, contract, model, reasons, pay, years, other] = r;
     const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return {
       uid: `${source}:demo-${i + 1}`, source, external_id: `demo-${i + 1}`, company, title, location: place,
@@ -68,9 +82,10 @@
       description: describe(company, title, place, reasons), contract, experience: "", work_model: model, logo: "",
       kw_score: score, llm_score: null, llm_reason: null, score, reasons, flags: years ? { years_required: years } : {},
       status, notes: status === "entrevista" ? "Interview on Thursday at 10:00 (video call)." : "",
-      first_seen: seen(Math.min(days, 6)), last_seen: seen(0), active: true, matches: 1,
-      applied_at: ["candidatei", "entrevista"].includes(status) ? seen(days - 1) : null, also_on: [],
+      first_seen: seen(Math.min(days, 6)), last_seen: seen(0), active: true, unconfirmed: null, matches: 1,
+      applied_at: ["candidatei", "entrevista", "rejeitada"].includes(status) ? seen(days - 1) : null, also_on: [],
       salary: pay ? { min: pay[0], max: pay[1], text: pay[0] === pay[1] ? `${pay[0]} €/month` : `${pay[0]}–${pay[1]} €/month` } : null,
+      ...other,
     };
   };
 
@@ -123,7 +138,7 @@
       positions: ["software", "developer", "backend", "data", "python"], locations: ["braga", "guimaraes", "barcelos", "famalicao"],
       allow_remote: false, max_years: 0, country: "pt", roles: ["Backend Engineer", "Data Engineer"], levels: ["internship", "junior"],
     },
-    market: { jobs: 17, skills: [
+    market: { jobs: 21, skills: [
       ["Python", 9, true], ["SQL", 8, true], ["Docker", 5, true], ["Kubernetes", 4, false], ["TypeScript", 4, true],
       ["Power BI", 3, false], ["AWS", 3, false], ["React", 3, false], ["Java", 2, false], ["Airflow", 2, false],
       ["Playwright", 2, false], ["Linux", 2, true], ["Inglês", 12, null],

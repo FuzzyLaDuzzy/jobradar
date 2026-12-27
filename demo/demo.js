@@ -64,7 +64,7 @@
     const key = `${method} ${path}`;
     if (key === "GET /api/jobs") { // an excluded company's jobs leave, unless saved or applied to; weak: a low score
       const out = (j) => ["nova", "descartada"].includes(j.status) && state.filters.exclude_companies.some((c) => says(norm(j.company), c));
-      return json(state.jobs.filter((j) => !out(j) && !overLimit(j)).map((j) => ({ ...j, weak: j.score < 20 })));
+      return json(state.jobs.filter((j) => !out(j) && !overLimit(j)).map((j) => ({ ...j, weak: j.score < 20, salary: pay(j) })));
     }
     if (key === "GET /api/runs") return json(state.runs);
     if (key === "GET /api/health") return json([]);
@@ -152,6 +152,8 @@
     }
     return fail(404, "Not Found");
   }
+
+  const pay = (job) => job.salary && { ...job.salary, text: job.salary.text.replace("/month", L("/mês", "/month")) };
 
   function profile() {
     return { profile: state.profile, example: false, ai: "Gemini (Google)" };
@@ -394,7 +396,7 @@ sources:
       L("Salário", "Salary"), L("Fonte", "Source"), "Link", L("Publicada", "Posted"), L("Candidatei em", "Applied on"),
       L("Encaixe", "Fit"), L("Notas", "Notes")]];
     for (const j of state.jobs.filter((x) => x.status !== "nova" || x.notes)) {
-      rows.push([names[j.status], j.company, j.title, j.location, j.salary ? j.salary.text : "", j.source, j.url,
+      rows.push([names[j.status], j.company, j.title, j.location, j.salary ? pay(j).text : "", j.source, j.url,
         j.posted_at || "", (j.applied_at || "").slice(0, 10), j.score, j.notes]);
     }
     return "﻿" + rows.map((r) => r.map(cell).join(";")).join("\r\n");
@@ -567,7 +569,7 @@ sources:
       || ranked.find((j) => n.includes(norm(j.company)));
     const current = body.job && findJob(body.job);
     const job = mentioned || current;
-    const out = (text, extra = {}) => ({ text, jobs: [], actions: [], ...extra });
+    const out = (text, extra = {}) => ({ text, jobs: [], quotes: [], actions: [], ...extra });
     const shown = (list) => list.map((j) => `«${j.title}» (${j.company})`);
 
     if (/(entrevista de treino|treinar (para )?(a |uma )?entrevista|mock interview|practice interview|interview me|entrevista-me)/.test(n)) {
@@ -606,6 +608,36 @@ sources:
       const pick = job || (kind === "followup" ? open.find((j) => j.status === "candidatei") : null) || best[0];
       return out(L(`Escrevo já para «${pick.title}» na ${pick.company}.`, `Writing it now for «${pick.title}» at ${pick.company}.`),
         { actions: [{ type: "write", kind, uid: pick.uid, asked: true }] });
+    }
+    // what the ads say: a benefit, with the sentence copied from each ad, or skills ("Docker but not Kubernetes")
+    if (/\b(que|quais|qual|which|what|any|alguma)\b/.test(n)) {
+      const ads = best.filter((j) => j.active);
+      const [yes, no] = [[], []]; // what each part of the question asks for, and what comes after a "not"
+      for (const part of n.split(/\b(?:mas|but)\b/)) {
+        const [before, ...after] = part.split(/\b(?:nao|sem|not|without|don['’]?t|doesn['’]?t)\b/);
+        yes.push(before);
+        no.push(...after);
+      }
+      const benefit = [[/(formacao|training)/, "Training budget"], [/(seguro|insurance)/, "Health insurance"],
+        [/(flexivel|flexiveis|flexible)/, "flexible hours"], [/mentor/, "Mentoring"]].find(([asked]) => asked.test(n));
+      if (benefit) {
+        const line = (j) => (j.description || "").split("\n").find((l) => l.includes(benefit[1]));
+        const without = benefit[0].test(no.join(" "));
+        const found = ads.filter((j) => !line(j) === without);
+        return out(without ? L("São estas: o anúncio não fala disso.", "These ones: the ad doesn't mention it.")
+          : L(`Encontrei ${found.length} vagas que dizem isso no anúncio, a que mais encaixa contigo primeiro.`,
+            `I found ${found.length} jobs whose ad says so, the best fit for you first.`),
+          { jobs: found, quotes: without ? [] : found.slice(0, 4).map((j) => ({ uid: j.uid, text: line(j).replace("• ", "") })) });
+      }
+      const skills = (parts) => Object.keys(D.names).filter((s) => s.length > 1 && s !== "data" && says(parts.join(" "), s)).map((s) => D.names[s]);
+      const has = (j) => (s) => (j.description || "").split("\n").includes("• " + s);
+      const [wanted, unwanted] = [skills(yes), skills(no)];
+      if (wanted.length || unwanted.length) {
+        const either = wanted.length > 1 && /\b(ou|or)\b/.test(yes.join(" "));
+        const found = ads.filter((j) => (either ? wanted.some(has(j)) : wanted.every(has(j))) && !unwanted.some(has(j)));
+        return out(found.length ? L("São estas, a que mais encaixa contigo primeiro.", "These ones, the best fit for you first.")
+          : L("Nenhum anúncio pede isso.", "No ad asks for that."), { jobs: found });
+      }
     }
     hit = text.match(/(?:nota|note)\s*[:\-–]\s*(.+)$/i);
     if (hit && job) {
@@ -654,10 +686,10 @@ sources:
     }
     return out(L(
       "Nesta demonstração respondo com um guião simples (na app a sério é o Gemini ou o Claude que responde). Experimenta: " +
-      "«Que vagas devo ver primeiro?», «Faz-me uma entrevista de treino», «Junta Docker às minhas competências», " +
+      "«Que vagas devo ver primeiro?», «Que vagas dão formação?», «Quais pedem Docker mas não Kubernetes?», «Faz-me uma entrevista de treino», «Junta Docker às minhas competências», " +
       "«Não quero vagas da Gerês Games», «Escreve uma carta para a Minho Robotics» ou «Candidatei-me à Sé Analytics».",
       "In this demo I answer from a simple script (in the real app, Gemini or Claude answers). Try: " +
-      "\"Which jobs should I look at first?\", \"Give me a mock interview\", \"Add Docker to my skills\", " +
+      "\"Which jobs should I look at first?\", \"Which jobs offer training?\", \"Which ask for Docker but not Kubernetes?\", \"Give me a mock interview\", \"Add Docker to my skills\", " +
       "\"Stop showing jobs from Gerês Games\", \"Write a cover letter for Minho Robotics\" or \"I applied to Sé Analytics\"."));
   }
 })();
