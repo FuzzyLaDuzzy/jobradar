@@ -10,7 +10,7 @@ from typing import Callable
 
 import httpx
 
-from . import countries, gemini, replies, scoring, watch
+from . import countries, gemini, replies, scoring, search, watch
 from .db import Database
 from .filters import evaluate, quick_reject
 from .models import Job
@@ -152,7 +152,8 @@ def run_refresh(
 
 
 def score_new(cfg: dict, db: Database, llm_client=None) -> None:
-    """The AI's score for the jobs that don't have one yet (up to max_jobs_per_refresh)."""
+    """The AI's score for the jobs that don't have one yet (up to max_jobs_per_refresh), and then what Bliss needs
+    to search the ads by meaning."""
     limit = int(((cfg.get("scoring") or {}).get("llm") or {}).get("max_jobs_per_refresh", 40))
     examples = db.decision_examples()  # your choices so far: jobs like the ones you applied to score higher
     for row in db.unscored(limit):
@@ -178,3 +179,7 @@ def score_new(cfg: dict, db: Database, llm_client=None) -> None:
             break
         if result:
             db.set_llm(row["uid"], *result)
+    try:
+        search.index(db, cfg, llm_client)
+    except Exception:  # Bliss still searches by the words
+        log.exception("A preparação da pesquisa por significado falhou")

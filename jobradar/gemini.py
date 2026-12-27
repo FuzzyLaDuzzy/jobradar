@@ -93,6 +93,37 @@ def generate(prompt: str, model: str, system: str = "", max_tokens: int = 8192,
     return text
 
 
+EMBED_MODEL = "gemini-embedding-2"
+EMBED = "https://generativelanguage.googleapis.com/v1beta/models/{model}:batchEmbedContents"
+EMBED_SIZE = 768  # numbers per text: the model's 3072 take four times the space
+
+
+def embed(texts: list[str], client: httpx.Client | None = None, api_key: str | None = None) -> list[list[float]]:
+    """One vector per text, in the same order (at most 100 texts): texts about the same thing get close vectors,
+    in any language. The model reads what a text is for in the text itself ("task: search result | query: ...")."""
+    name = f"models/{EMBED_MODEL}"
+    body = {"requests": [{"model": name, "content": {"parts": [{"text": text}]}, "outputDimensionality": EMBED_SIZE}
+                         for text in texts]}
+    own = client is None
+    client = client or httpx.Client(timeout=httpx.Timeout(30.0, connect=10.0))
+    try:
+        resp = client.post(EMBED.format(model=EMBED_MODEL), json=body,
+                           headers={"x-goog-api-key": api_key or os.environ.get("GEMINI_API_KEY", "")})
+    except httpx.TimeoutException as exc:
+        raise GeminiError(t("O Gemini demorou demasiado a responder. Tenta outra vez.")) from exc
+    except httpx.HTTPError as exc:
+        raise GeminiError(t("Sem ligação à API do Gemini.")) from exc
+    finally:
+        if own:
+            client.close()
+    if resp.is_error:
+        raise _fail(resp)
+    vectors = [e.get("values") for e in resp.json().get("embeddings") or []]
+    if len(vectors) != len(texts) or not all(vectors):
+        raise GeminiError(t("O Gemini não devolveu texto ({reason}).", reason="embeddings"))
+    return vectors
+
+
 def _speech_body(text: str, voice: str) -> dict:
     """Only the text goes: the speech models read instructions aloud and refuse a systemInstruction."""
     return {"contents": [{"parts": [{"text": text}]}],

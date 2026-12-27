@@ -166,6 +166,11 @@ CREATE TABLE IF NOT EXISTS replies (
     sent_at TEXT,
     found_at TEXT
 );
+-- the passages of the ads as vectors (search.py), by the hash of the model and the text
+CREATE TABLE IF NOT EXISTS embeddings (
+    hash TEXT PRIMARY KEY,
+    vector BLOB
+);
 CREATE TABLE IF NOT EXISTS runs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     source TEXT,
@@ -529,6 +534,19 @@ class Database:
             self.conn.commit()
 
     # --- runs -------------------------------------------------------------
+    def vectors(self) -> dict[str, bytes]:
+        return {r["hash"]: r["vector"] for r in self.conn.execute("SELECT hash, vector FROM embeddings").fetchall()}
+
+    def save_vectors(self, vectors: dict[str, bytes]) -> None:
+        with self._lock:
+            self.conn.executemany("INSERT OR REPLACE INTO embeddings VALUES (?, ?)", vectors.items())
+            self.conn.commit()
+
+    def forget_vectors(self, hashes: set[str]) -> None:
+        with self._lock:
+            self.conn.executemany("DELETE FROM embeddings WHERE hash = ?", [(h,) for h in hashes])
+            self.conn.commit()
+
     def last_run(self, source: str, ok: bool = False) -> dict | None:
         """The last run of one source (ok: the last that went well)."""
         row = self.conn.execute(f"SELECT * FROM runs WHERE source = ? {'AND status = ?' if ok else ''} "
