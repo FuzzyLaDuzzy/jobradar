@@ -123,7 +123,7 @@ Pick your country on the welcome screen or in 👤 Profile (`search.country` in 
   <img src="docs/market.png" alt="What the jobs ask for" width="49%">
 </p>
 
-<sub>Screenshots with a made-up profile and real jobs in Lisbon.</sub>
+<sub>Screenshots of the live demo: the profile, the companies and the jobs are made up.</sub>
 
 ## Install and run
 

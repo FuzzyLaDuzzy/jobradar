@@ -70,7 +70,7 @@
       status, notes: status === "entrevista" ? "Interview on Thursday at 10:00 (video call)." : "",
       first_seen: seen(Math.min(days, 6)), last_seen: seen(0), active: true, matches: 1,
       applied_at: ["candidatei", "entrevista"].includes(status) ? seen(days - 1) : null, also_on: [],
-      salary: pay ? { min: pay[0], max: pay[1], text: pay[0] === pay[1] ? `${pay[0]} €/mês` : `${pay[0]}–${pay[1]} €/mês` } : null,
+      salary: pay ? { min: pay[0], max: pay[1], text: pay[0] === pay[1] ? `${pay[0]} €/month` : `${pay[0]}–${pay[1]} €/month` } : null,
     };
   };
 

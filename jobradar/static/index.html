@@ -68,7 +68,7 @@
   <button class="sources-line" v-if="runs.length || scoringNow" @click="sourcesOpen = true">
     <span v-if="scoringNow"><span class="spinner"></span> {{ t('A IA está a avaliar as vagas novas…') }}</span>
     <span v-else-if="lastRefresh">{{ t('Atualizado {when}', { when: relative(lastRefresh) }) }}</span>
-    <span>· {{ t('{n} fontes', { n: runs.length }) }} · {{ t('{n} relevantes', { n: runTotals.kept }) }}<b v-if="runTotals.new" :key="runTotals.new" class="bump-in">{{ t(' · {n} novas', { n: runTotals.new }) }}</b></span>
+    <span>· {{ t('{n} fontes', { n: runs.length }) }} · {{ t('{n} relevantes', { n: runTotals.kept }) }} <b v-if="runTotals.new" :key="runTotals.new" class="bump-in">{{ t(' · {n} novas', { n: runTotals.new }) }}</b></span>
     <span class="failing" v-if="failingSources.size">· ⚠ {{ t('{n} com problemas', { n: failingSources.size }) }}</span>
     <span aria-hidden="true">▸</span>
   </button>

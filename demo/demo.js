@@ -154,7 +154,7 @@
   }
 
   function profile() {
-    return { profile: state.profile, example: false, ai: "Claude (Anthropic)" };
+    return { profile: state.profile, example: false, ai: "Gemini (Google)" };
   }
 
   // ---- 📬 replies: the companies' emails about two applications (as replies.py) ----
