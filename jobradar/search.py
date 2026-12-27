@@ -172,6 +172,9 @@ def find(question: str, jobs: list[dict], db: Database, cfg: dict, client=None, 
         ranked = sorted((i for i, s in enumerate(scores) if s is not None), key=lambda i: -scores[i])
         for place, i in enumerate(ranked, 1):
             points[i] += 1 / (60 + place)
+            # no vector yet (a new ad): its place by the words counts twice, or any ad in both orders would pass it
+            if scores is orders[0] and len(orders) == 2 and orders[1][i] is None and any(orders[1]):
+                points[i] += 1 / (60 + place)
     found: list[tuple[str, str]] = []
     per_job: Counter = Counter()
     for i, _ in points.most_common():

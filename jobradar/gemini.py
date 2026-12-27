@@ -118,7 +118,10 @@ def embed(texts: list[str], client: httpx.Client | None = None, api_key: str | N
             client.close()
     if resp.is_error:
         raise _fail(resp)
-    vectors = [e.get("values") for e in resp.json().get("embeddings") or []]
+    try:
+        vectors = [e.get("values") for e in resp.json().get("embeddings") or []]
+    except (ValueError, AttributeError, TypeError):  # a 200 that isn't the JSON of an answer
+        vectors = []
     if len(vectors) != len(texts) or not all(vectors):
         raise GeminiError(t("O Gemini não devolveu texto ({reason}).", reason="embeddings"))
     return vectors

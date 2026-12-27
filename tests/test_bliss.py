@@ -567,7 +567,11 @@ def test_only_quotes_that_are_in_that_ad_are_shown():
         {"uid": "a", "text": "Oferecemos formação contínua"}]})    # repeated
     assert bliss.parse(raw, {"a", "b"}, ads=ads)["quotes"] == [
         {"uid": "a", "text": "Oferecemos formação contínua"}, {"uid": "a", "text": "Oferecemos / formação contínua"}]
-    many = json.dumps({"text": "x", "quotes": [{"uid": "b", "text": "Trabalho por turnos rotativos"[:n]} for n in range(12, 25)]})
+    ads["b"] = "Unpaid training provided, por turnos, de manhã, de tarde e de noite"
+    sly = [{"uid": "b", "text": "paid training provided"}, {"uid": "x", "text": "//////////"}]  # half a word; nothing
+    assert bliss.parse(json.dumps({"text": "x", "quotes": sly}), {"b"}, ads=ads)["quotes"] == []
+    words = ads["b"].split()
+    many = json.dumps({"text": "x", "quotes": [{"uid": "b", "text": " ".join(words[:n])} for n in range(3, 11)]})
     assert len(bliss.parse(many, {"b"}, ads=ads)["quotes"]) == bliss.MAX_QUOTES == 4
     assert bliss.parse(json.dumps({"text": "x", "quotes": "a"}), {"a"}, ads=ads)["quotes"] == []
 
@@ -595,6 +599,10 @@ def test_the_answer_brings_its_quotes_to_the_page(tmp_path, cfg, make_client, mo
     ("procura também em Guimarães", {"type": "search", "locations": ["guimarães"]}, False),        # and Braga goes
     ("procura também em Guimarães", {"type": "search", "locations": ["braga", "guimarães"], "allow_remote": True}, False),
     ("procura agora", {"type": "refresh"}, True),
+    ("mostra as vagas descartadas da Acme", {"type": "status", "uid": "lever:acme:1", "status": "descartada"}, False),
+    ("show me the discarded Acme jobs", {"type": "status", "uid": "lever:acme:1", "status": "descartada"}, False),
+    ("lista as vagas a que me candidatei na Acme", {"type": "status", "uid": "lever:acme:1", "status": "candidatei"}, False),
+    ("descarta a vaga da Acme", {"type": "status", "uid": "lever:acme:1", "status": "descartada"}, True),
     # the word is there, but not that change
     ("junta Docker às minhas competências", {"type": "skills", "remove": ["Docker"]}, False),
     ("junta Docker às minhas competências", {"type": "exclude", "field": "exclude_keywords", "words": ["docker"]}, False),
@@ -635,6 +643,21 @@ def test_an_action_happens_at_once_only_if_your_own_message_names_what_it_change
     client = make_client(lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": said}]}}]}))
     (got,) = bliss.reply([{"role": "user", "text": question}], db, cfg, client, auto=True)["actions"]
     assert got["asked"] is asked
+
+
+@pytest.mark.parametrize("question, auto, end", [
+    ("podes juntar Docker às minhas competências?", True, " Falta carregares em Confirmar."),
+    ("can you add Docker to my skills?", True, " It waits for you to press Confirm."),
+    ("junta Docker às minhas competências", True, ""),
+    ("podes juntar Docker às minhas competências?", False, ""),   # the text already proposes, and says it
+])
+def test_the_text_says_so_when_a_change_waits_after_all(tmp_path, cfg, make_client, monkeypatch, question, auto, end):
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    cfg["scoring"]["llm"]["provider"] = "gemini"
+    said = json.dumps({"text": "A juntar.", "actions": [{"type": "skills", "add": ["Docker"], "asked": True}]})
+    client = make_client(lambda r: httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": said}]}}]}))
+    out = bliss.reply([{"role": "user", "text": question}], Database(tmp_path / "t.db"), cfg, client, auto=auto)
+    assert out["text"] == "A juntar." + end
 
 
 def test_the_open_job_counts_as_named(tmp_path, cfg):

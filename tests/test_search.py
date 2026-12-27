@@ -197,6 +197,24 @@ def test_find_reaches_a_new_ad_that_has_no_vector_yet(tmp_path, cfg, make_client
     assert "lever:acme:2" in [uid for uid, _ in found(db, cfg, "kafka", make_client(google))]
 
 
+def test_a_new_ad_with_no_vector_is_not_buried_by_ads_in_both_orders(tmp_path, cfg, make_client, google):
+    db = Database(tmp_path / "t.db")
+    for n in range(20):
+        add(db, str(n), f"Pedimos experiência em Java {n}")
+    search.index(db, cfg, make_client(google))
+    add(db, "novo", "Trabalhas com Kafka")
+    assert found(db, cfg, "experiência com kafka", make_client(google))[0][0] == "lever:acme:novo"
+
+
+@pytest.mark.parametrize("body", ["<html>Sorry</html>", "[]", '{"embeddings": [null]}', '{"embeddings": 5}'])
+def test_a_garbled_answer_of_the_embeddings_leaves_the_words(tmp_path, cfg, make_client, google, body):
+    db = Database(tmp_path / "t.db")
+    add(db, "1", "Damos formação")
+    search.index(db, cfg, make_client(google))
+    client = make_client(lambda r: httpx.Response(200, text=body))
+    assert found(db, cfg, "formação", client) == [("lever:acme:1", "Damos formação")]
+
+
 def test_find_asks_google_nothing_when_no_ad_has_a_vector(tmp_path, cfg, make_client, google):
     db = Database(tmp_path / "t.db")
     add(db, "1", "Damos formação")

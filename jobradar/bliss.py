@@ -139,6 +139,8 @@ WRITE_KINDS = ("message", "letter", "followup", "interview", "cv")
 # the light model sometimes answered an English question in Portuguese, and an "unless…" clause was ignored
 ANSWER_IN = {"en": 'Write the "text" of your answer in English.',
              "pt": 'Escreve o "text" da resposta em português europeu.'}
+# added to the answer when the AI wrote it as done, but the code found that the change has to wait
+WAITS = {"en": "It waits for you to press Confirm.", "pt": "Falta carregares em Confirmar."}
 _PT_WORDS = {"que", "não", "nao", "quero", "vaga", "vagas", "tenho", "porque", "devo", "uma", "para", "como", "onde",
              "qual", "quais", "estou", "posso", "fazer", "trabalho", "emprego", "olá", "ola", "obrigado", "sim", "meu",
              "minha", "os", "da", "dos", "das", "no", "na", "com", "mais", "isto", "esta", "este", "procura",
@@ -332,6 +334,7 @@ _ADD = r"\b(junta|adiciona|acrescenta|inclui|poe|mete|procura|pesquisa|add|inclu
 _REMOVE = r"\b(tira|remove|retira|apaga|elimina|delete|drop)"
 _HIDE = r"\b(deixa\w* de|esconde|ignora|oculta|exclui|stop|hide|exclude|ignore)\b"
 _NOT = r"\b(nao|nem|nunca|sem|not|never|without|cannot|dont|didnt|wont)\b|n't\b"
+_SHOW = r"\b(mostra\w*|lista|listar|ver|quais|show|list|see)\b"
 _IN_SKILLS = r"\b(competencias?|skills?|perfil|profile|cv)\b"
 _IN_TEXT = r"\b(palavras?|titulos?|anuncios?|words?|keywords?|titles?|ads?)\b"
 _IN_SEARCH = {"locations": r"\b(em|no|na|zona|local|locais|in|near|area|locations?)\b",
@@ -350,7 +353,7 @@ def _really_asked(action: dict, question: str, cfg: dict, jobs: dict[str, dict],
     said, kind = normalize(question).replace("’", "'").replace("‘", "'"), action["type"]
     if kind in ("add_job", "watch", "refresh", "write", "practice"):
         return True  # the first two only open links you wrote; the others change nothing of yours
-    if "?" in said or re.search(_NOT, said):
+    if "?" in said or re.search(_NOT, said) or re.search(_SHOW, said) and kind != "exclude":
         return False
 
     def says(pattern: str) -> bool:
@@ -399,7 +402,8 @@ def _quotes(wanted, ads: dict[str, str]) -> list[dict]:
         if not isinstance(uid, str) or not isinstance(text, str) or not 10 <= len(text.strip()) <= 400:
             continue
         checked = {"uid": uid, "text": text.strip()}
-        if checked not in out and plain(text) in plain(ads.get(uid) or ""):
+        # whole words: "paid training" isn't what an ad with "unpaid training" says
+        if checked not in out and len(plain(text)) >= 10 and contains_term(plain(ads.get(uid) or ""), plain(text)):
             out.append(checked)
     return out[:MAX_QUOTES]
 
@@ -436,14 +440,19 @@ def reply(messages: list[dict], db: Database, cfg: dict, client=None, job_uid: s
     last = messages[-HISTORY:]
     talk = "\n".join(f"{'Pessoa' if m['role'] == 'user' else 'Bliss'}: {m['text']}" for m in last)
     question = next((m["text"] for m in reversed(last) if m["role"] == "user"), "")
+    language = _language_of(question, i18n.language)
     prompt = (f"<sobre>\n{ABOUT}\n</sobre>\n\n{snapshot(db, cfg, question, job_uid, sources, client)}\n\n"
-              f"<conversa>\n{_inert(talk)}\n</conversa>\n\n{ANSWER_IN[_language_of(question, i18n.language)]}")
+              f"<conversa>\n{_inert(talk)}\n</conversa>\n\n{ANSWER_IN[language]}")
     system = SYSTEM.format(language="inglês" if i18n.language == "en" else "português europeu",
                            statuses=", ".join(STATUSES), levels=", ".join(levels.LEVELS), acting=ACTING[bool(auto)],
                            countries=", ".join(countries.COUNTRIES))
     jobs = {j["uid"]: j for j in db.all_jobs()}
     ads = {uid: j.get("description") or "" for uid, j in jobs.items()}
     answer = parse(message._generate(system, prompt, cfg, client), set(ads), links_in(last), ads)
+    waits = False
     for action in answer["actions"]:
-        action["asked"] = action["asked"] and _really_asked(action, question, cfg, jobs, job_uid)
+        if action["asked"] and not _really_asked(action, question, cfg, jobs, job_uid):
+            action["asked"], waits = False, True
+    if waits and auto:
+        answer["text"] += f" {WAITS[language]}"
     return answer
