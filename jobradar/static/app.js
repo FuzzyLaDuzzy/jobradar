@@ -958,7 +958,7 @@ const CountUp = {
 
 // a burst of colour where something good happened (★ saved, ✓ applied, 🎤 interview), and confetti rain
 // over the whole screen for an offer 🏆. Plain elements with CSS animations, gone after a second or two.
-const CONFETTI = ["#5fc39c", "#ffd166", "#a6f3d4", "#ef7a70", "#7cc4ff", "#c9a7ff"];
+const CONFETTI = ["#7fa8ff", "#ffd166", "#4fd8c4", "#ff8a80", "#6ddc8b", "#bba8ff"];
 function celebrate(x, y, kind = "burst") {
   if (motionOff()) return;
   const layer = document.createElement("div");

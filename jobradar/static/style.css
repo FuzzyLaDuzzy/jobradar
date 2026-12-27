@@ -1,51 +1,72 @@
 :root {
-  --bg: #f6f5f1;
+  /* accent: what you can press, and what you saved. signal: what needs your eye (new, interviews, a strong match,
+     the words of an ad). warn: only warnings. */
+  --bg: #f2f5fa;
   --surface: #ffffff;
-  --surface-2: #f0eee8;
-  --border: #e2dfd6;
-  --text: #1d1f1c;
-  --muted: #6b6e66;
-  --accent: #1f6b55;
+  --surface-2: #e9eef7;
+  --border: #d8e0ec;
+  --text: #131c2e;
+  --muted: #536078;
+  --accent: #1f52c9;
   --accent-ink: #ffffff;
-  --accent-soft: #dcefe7;
-  --high: #1f8a5b;
-  --mid: #c18318;
-  --low: #8b8e86;
-  --warn-bg: #fbeedd;
+  --accent-soft: #dce7fd;
+  --signal: #066c7c;
+  --signal-ink: #ffffff;
+  --signal-soft: #cfeff4;
+  --applied: #5b3fc4;
+  --applied-soft: #e9e3fd;
+  --offer: #157a3a;
+  --offer-ink: #ffffff;
+  --high: #066c7c;
+  --mid: #1f52c9;
+  --low: #7b879c;
+  --warn-bg: #fdf0d8;
   --warn: #8a5200;
-  --danger: #b4382f;
-  --shadow: 0 1px 2px rgba(25, 30, 20, .06), 0 4px 14px rgba(25, 30, 20, .04);
+  --danger: #b3322b;
+  --danger-soft: #fbe5e3;
+  --shadow: 0 1px 2px rgba(19, 28, 46, .06), 0 4px 14px rgba(19, 28, 46, .05);
   --radius: 14px;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #121412;
-    --surface: #1b1e1b;
-    --surface-2: #232723;
-    --border: #2f342f;
-    --text: #e9ebe6;
-    --muted: #9aa096;
-    --accent: #5fc39c;
-    --accent-ink: #0d1f18;
-    --accent-soft: #1d3a2f;
-    --high: #5fc39c;
-    --mid: #e2b04f;
-    --low: #7f857b;
+    --bg: #0b1020;
+    --surface: #151d33;
+    --surface-2: #1e2842;
+    --border: #2a3553;
+    --text: #e7ecf8;
+    --muted: #9aa7c4;
+    --accent: #7fa8ff;
+    --accent-ink: #0a1633;
+    --accent-soft: #1c2d57;
+    --signal: #4fd8c4;
+    --signal-ink: #04231f;
+    --signal-soft: #0f3a38;
+    --applied: #bba8ff;
+    --applied-soft: #2e2560;
+    --offer: #6ddc8b;
+    --offer-ink: #06230f;
+    --high: #4fd8c4;
+    --mid: #7fa8ff;
+    --low: #7c88a6;
     --warn-bg: #3a2c16;
     --warn: #f0c27a;
-    --danger: #ef7a70;
+    --danger: #ff8a80;
+    --danger-soft: #3f1d26;
     --shadow: none;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --bg: #121412; --surface: #1b1e1b; --surface-2: #232723; --border: #2f342f; --text: #e9ebe6;
-  --muted: #9aa096; --accent: #5fc39c; --accent-ink: #0d1f18; --accent-soft: #1d3a2f;
-  --high: #5fc39c; --mid: #e2b04f; --low: #7f857b; --warn-bg: #3a2c16; --warn: #f0c27a;
-  --danger: #ef7a70; --shadow: none; color-scheme: dark;
+  --bg: #0b1020; --surface: #151d33; --surface-2: #1e2842; --border: #2a3553;
+  --text: #e7ecf8; --muted: #9aa7c4; --accent: #7fa8ff; --accent-ink: #0a1633;
+  --accent-soft: #1c2d57; --signal: #4fd8c4; --signal-ink: #04231f; --signal-soft: #0f3a38;
+  --applied: #bba8ff; --applied-soft: #2e2560; --offer: #6ddc8b; --offer-ink: #06230f;
+  --high: #4fd8c4; --mid: #7fa8ff; --low: #7c88a6; --warn-bg: #3a2c16;
+  --warn: #f0c27a; --danger: #ff8a80; --danger-soft: #3f1d26;
+  --shadow: none; color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -140,7 +161,7 @@ body {
 .source-list b { color: var(--accent); }
 .source-list .msg { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .source-list .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--high); flex: none; }
-.source-list .skipped .dot { background: var(--mid); }
+.source-list .skipped .dot { background: var(--low); }
 .source-list .error .dot { background: var(--danger); }
 .source-list .error .msg { color: var(--danger); }
 .source-list .broken .dot { background: var(--warn); }
@@ -205,8 +226,8 @@ body {
   padding: 16px 18px; margin-bottom: 10px; box-shadow: var(--shadow);
 }
 .card.inactive { opacity: .55; }
-.card.done { border-left: 3px solid var(--accent); }
-.card.rejected { border-left-color: var(--muted); opacity: .75; }
+.card.done { border-left: 3px solid var(--st, var(--accent)); }
+.card.rejected { opacity: .75; }
 
 /* the fit score: a ring that fills up to it (pathLength 100: the offset is 100 minus the score) */
 .score {
@@ -243,10 +264,11 @@ body {
 .badge.source { background: transparent; border: 1px solid var(--border); }
 a.badge.source { color: var(--muted); text-decoration: none; }
 a.badge.source:hover { color: var(--accent); border-color: var(--accent); }
-.badge.new { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.badge.new { background: var(--signal); color: var(--signal-ink); font-weight: 600; }
 .badge.warn { background: var(--warn-bg); color: var(--warn); }
 .badge.applied { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-.badge.pay { background: var(--accent-soft); color: var(--high); font-weight: 600; }
+.badge.pay { color: var(--text); font-weight: 600; }
+.card .badge.applied { background: var(--applied-soft); color: var(--applied); }  /* the date you applied */
 button.badge { border: 0; font: inherit; font-size: 12px; cursor: pointer; }
 button.badge.nudge:hover { text-decoration: underline; }
 
@@ -276,9 +298,16 @@ details textarea {
   font: inherit; font-size: 13.5px; font-weight: 500; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; cursor: pointer;
 }
-/* where the job is, at a glance: applied and after in green, put aside in grey */
-.actions select.status:is(.guardada, .candidatei, .entrevista, .oferta) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.actions select.status:is(.rejeitada, .descartada) { background: var(--surface-2); color: var(--muted); }
+/* where the job is, at a glance: one colour for each status, in the card's edge and in its menu */
+[data-status="guardada"] { --st: var(--accent); --st-soft: var(--accent-soft); }
+[data-status="candidatei"] { --st: var(--applied); --st-soft: var(--applied-soft); }
+[data-status="entrevista"] { --st: var(--signal); --st-soft: var(--signal-soft); }
+[data-status="oferta"] { --st: var(--offer); --st-soft: var(--offer); }
+[data-status="rejeitada"] { --st: var(--danger); --st-soft: var(--danger-soft); }
+[data-status="descartada"] { --st: var(--muted); --st-soft: var(--surface-2); }
+.actions select.status:not(.nova) { background: var(--st-soft); border-color: var(--st); color: var(--st); }
+.actions select.status.oferta { color: var(--offer-ink); }  /* the one that stands out most: filled */
+.actions select.status option { background: var(--surface); color: var(--text); }
 
 .empty { text-align: center; padding: 56px 20px; color: var(--muted); }
 .empty h2 { color: var(--text); font-size: 18px; margin: 0 0 6px; }
@@ -544,7 +573,8 @@ details textarea.ai-text { min-height: 260px; }
 .card { transition: transform .25s var(--ease-out), box-shadow .25s, border-color .25s; }
 .company-logo { transition: transform .35s var(--ease-spring); }
 @media (hover: hover) {
-  .card:hover { transform: translateY(-3px); box-shadow: 0 16px 32px -20px rgba(0, 0, 0, .65); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+  .card:hover { transform: translateY(-3px); box-shadow: 0 16px 32px -20px rgba(0, 0, 0, .65); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+  .card.done:hover { border-left-color: var(--st, var(--accent)); }
   .card:hover .company-logo { transform: rotate(-5deg) scale(1.1); }
   .card:hover .score.high .arc { filter: drop-shadow(0 0 4px var(--high)); }
 }
@@ -554,7 +584,7 @@ details textarea.ai-text { min-height: 260px; }
 @keyframes fresh-glow { 50% { box-shadow: 0 0 0 2px var(--accent), 0 0 30px color-mix(in srgb, var(--accent) 35%, transparent); } }
 /* the "New" badge: a shine runs across it twice; the applied date pops in; the follow-up nudge wiggles now and then */
 .badge.new {
-  background: linear-gradient(100deg, var(--accent) 40%, color-mix(in srgb, var(--accent) 50%, #fff) 50%, var(--accent) 60%);
+  background: linear-gradient(100deg, var(--signal) 40%, color-mix(in srgb, var(--signal) 50%, #fff) 50%, var(--signal) 60%);
   background-size: 260% 100%; animation: shimmer 2.4s ease-in-out .6s 2;
 }
 @keyframes shimmer { from { background-position: 130% 0; } to { background-position: -130% 0; } }
@@ -788,7 +818,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .bliss-msg.from-user .bliss-bubble { background: var(--accent); color: var(--accent-ink); border-radius: 14px 4px 14px 14px; }
 .bliss-msg.error .bliss-bubble { background: var(--warn-bg); color: var(--warn); }
 .bliss-bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.bliss-quote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--accent); font-size: 13px; overflow-wrap: anywhere; }
+.bliss-quote { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--signal); font-size: 13px; overflow-wrap: anywhere; }
 .bliss-quote cite { display: block; color: var(--muted); font-size: 12px; font-style: normal; }
 .bliss-jobs, .bliss-suggestions { display: grid; gap: 6px; margin-top: 8px; }
 .bliss-job {
@@ -828,7 +858,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 }
 
 /* 📬 the companies' emails, as conversations: the list on the left, the open one on the right (one at a time on a phone) */
-.tabs .count.hot { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.tabs .count.hot { background: var(--signal); color: var(--signal-ink); font-weight: 600; }
 .mails-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .mails-top p { margin: 0; }
 .mails-top .btn { flex: none; white-space: nowrap; }
@@ -865,7 +895,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .chat-list button.unseen .chat-who, .chat-list button.unseen .chat-last { font-weight: 700; color: var(--text); }
 .chat-when, .chat-job, .chat-last { font-size: 13px; color: var(--muted); }
 .chat-job { grid-column: 1 / -1; }
-.chat-new { align-self: center; min-width: 20px; padding: 0 6px; border-radius: 999px; text-align: center; font-size: 12px; font-weight: 600; background: var(--accent); color: var(--accent-ink); }
+.chat-new { align-self: center; min-width: 20px; padding: 0 6px; border-radius: 999px; text-align: center; font-size: 12px; font-weight: 600; background: var(--signal); color: var(--signal-ink); }
 .chat-none { display: grid; place-items: center; }
 .chat-talk { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .chat-talk header { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
@@ -880,7 +910,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .bubble p { margin: 6px 0 0; white-space: pre-wrap; }
 .bubble-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .bubble-foot .btn { font-size: 13px; padding: 5px 9px; }
-.mails .kind.entrevista { color: var(--high); font-weight: 600; }
+.mails .kind.entrevista { color: var(--signal); font-weight: 600; }
 .mails .kind.rejeicao { color: var(--danger); font-weight: 600; }
 .mails .kind.pedido { color: var(--warn); font-weight: 600; }
 .mails .kind.silent { color: var(--muted); }
