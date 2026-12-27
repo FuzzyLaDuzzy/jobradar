@@ -271,7 +271,7 @@
       <button class="btn primary" @click="openTriage(triageJobs)">⚡ {{ t('Triagem rápida') }}</button>
     </div>
     <div v-if="tab === 'guardada' && savedOpen.length > 1" class="triage-cta">
-      <span>{{ t('{n} guardadas ainda publicadas', { n: savedOpen.length }) }}</span>
+      <span>{{ t('{n} guardadas para rever', { n: savedOpen.length }) }}</span>
       <button class="btn primary" @click="openTriage(savedOpen)">⚡ {{ t('Rever uma a uma') }}</button>
     </div>
     <p v-if="tab === 'guardada' && savedClosed.length" class="weak-line muted small">
@@ -341,6 +341,7 @@
           <span class="badge warn" v-if="j.applied_twin">{{ twinText(j.applied_twin) }}</span>
           <span class="badge warn" v-if="j.flags.years_required >= 2">{{ t('Pede {n}+ anos', { n: j.flags.years_required }) }}</span>
           <span class="badge warn" v-if="!j.active">{{ t('Já não está publicada') }}</span>
+          <span class="badge warn" v-else-if="j.unconfirmed && !inApplications(j)" :title="t('O JobRadar não lê este site desde esse dia: abre a vaga para ver se ainda está publicada.')">{{ t('Por confirmar desde {date}', { date: shortDate(j.unconfirmed) }) }}</span>
         </div>
         <p class="reason" v-if="j.llm_reason">{{ j.llm_reason }}</p>
         <p class="reason muted" v-else-if="j.reasons.length">{{ j.reasons.map((r) => t(r)).join(' · ') }}</p>
@@ -653,6 +654,7 @@
             <span class="badge" v-if="triageJob.work_model">{{ workModel(triageJob.work_model) }}</span>
             <span class="badge pay" v-if="triageJob.salary" :title="t('Salário indicado no anúncio')">💶 {{ triageJob.salary.text }}</span>
             <span class="badge warn" v-if="triageJob.flags.years_required >= 2">{{ t('Pede {n}+ anos', { n: triageJob.flags.years_required }) }}</span>
+            <span class="badge warn" v-if="triageJob.unconfirmed" :title="t('O JobRadar não lê este site desde esse dia: abre a vaga para ver se ainda está publicada.')">{{ t('Por confirmar desde {date}', { date: shortDate(triageJob.unconfirmed) }) }}</span>
           </div>
           <p class="reason" v-if="triageJob.llm_reason">{{ triageJob.llm_reason }}</p>
           <p class="reason muted" v-else-if="triageJob.reasons.length">{{ triageJob.reasons.map((r) => t(r)).join(' · ') }}</p>

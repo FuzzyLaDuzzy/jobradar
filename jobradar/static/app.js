@@ -208,6 +208,8 @@ const EN = {
   "também em {source}": "also on {source}",
   "Pede {n}+ anos": "Asks for {n}+ years",
   "Já não está publicada": "No longer published",
+  "Por confirmar desde {date}": "Not confirmed since {date}",
+  "O JobRadar não lê este site desde esse dia: abre a vaga para ver se ainda está publicada.": "JobRadar hasn't read this site since then: open the job to see if it's still listed.",
   "Descrição": "Description",
   "Sem descrição. Abre a vaga para ver os detalhes.": "No description. Open the job to see the details.",
   "Notas (ex.: enviei o CV a 30/10, contacto da recrutadora…)": "Notes (e.g. sent my CV on 30/10, the recruiter's contact…)",
@@ -490,7 +492,7 @@ const EN = {
   "Não foi possível abrir o perfil: {error}": "Couldn't open the profile: {error}",
   "O CV tem mais de 5 MB.": "The CV is larger than 5 MB.",
   // ⚡ triage: the new jobs, or the saved ones, one at a time
-  "{n} guardadas ainda publicadas": "{n} saved jobs still open",
+  "{n} guardadas para rever": "{n} saved jobs to review",
   "Rever uma a uma": "Review one by one",
   "★ Manter": "★ Keep",
   "1 guardada já não está publicada": "1 saved job is no longer listed",

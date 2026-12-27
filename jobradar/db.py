@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from . import countries
@@ -18,6 +18,9 @@ STATUSES = ("nova", "guardada", "candidatei", "entrevista", "oferta", "rejeitada
 # the statuses of a job you applied to: "Applications" tab, and the date you applied stays
 APPLIED = ("candidatei", "entrevista", "oferta", "rejeitada")
 _TRACKED = ("guardada",) + APPLIED  # listed even when they no longer pass the filters
+# days without a good reading of a source before its jobs say so: in 58 days of searches, the passing failures lasted
+# 1.3 days at most, and the browser checks (Accenture, Aptiv) up to weeks
+UNREAD_DAYS = 2
 
 
 # job boards and agencies that repost companies' jobs: the company's own posting is the one kept
@@ -60,9 +63,11 @@ def _is_copy(a: dict, b: dict) -> bool:
     return a["source"] != b["source"] or a["source"] in ALERTS and city(a) == city(b)
 
 
-def merge_duplicates(jobs: list[dict]) -> list[dict]:
+def merge_duplicates(jobs: list[dict], unread: dict[str, str] | None = None) -> list[dict]:
     """One card per job: the copy you acted on (status or notes), else an active one, else the company's
-    own posting, else the best score. The copies from other sites go in `also_on` (source and link)."""
+    own posting, else the best score. The copies from other sites go in `also_on` (source and link).
+    unread (Database.unread_since): an open job that only those sources list gets `unconfirmed`, since when."""
+    unread = unread or {}
     groups: dict[str, list[dict]] = {}
     for job in jobs:
         key = duplicate_key(job)
@@ -83,6 +88,9 @@ def merge_duplicates(jobs: list[dict]) -> list[dict]:
         others = sorted(groups.get(key, []), key=lambda j: not j["active"]) if card is job else []  # the open ones first
         job["also_on"] = [{"source": j["source"], "url": j["url"]} for i, j in enumerate(others) if j["source"] != job["source"]
                           and not any(o["source"] == j["source"] and _is_copy(o, j) for o in others[:i])]  # a repeated alert: one link
+        open_on = [j["source"] for j in [job, *others] if j["active"]]
+        job["unconfirmed"] = (max(unread[s] for s in open_on)
+                              if job["active"] and all(s in unread for s in open_on) else None)
         # the same company posting the same job twice: the new one says you already applied to its twin
         twin = max((j for j in groups.get(key, []) if j is not job and j["status"] in APPLIED),
                    key=lambda j: j.get("applied_at") or "", default=None)
@@ -402,7 +410,7 @@ class Database:
         off = countries.off_sources(countries.current)
         names = (search or {}).get("exclude_companies") or []
         return merge_duplicates([j for j in self._listed() if j["status"] in _TRACKED or (
-            j["source"].split(":")[0] not in off and not excluded_company(j["company"], names))])
+            j["source"].split(":")[0] not in off and not excluded_company(j["company"], names))], self.unread_since())
 
     def copies(self, uid: str) -> list[str]:
         """The other copies of a job (see _is_copy), so a status or note reaches all."""
@@ -561,6 +569,17 @@ class Database:
             marks = ", ".join("?" for _ in run)
             self.conn.execute(f"INSERT INTO runs ({cols}) VALUES ({marks})", tuple(run.values()))
             self.conn.commit()
+
+    def unread_since(self) -> dict[str, str]:
+        """The sources the searches stopped reading (an error every time, or taken out of the config) and their last
+        good reading: nobody knows if their jobs are still open. It counts back from the last search that read
+        something and not from today, so a week with the computer off says nothing."""
+        read = {r["source"]: r["at"] for r in self.conn.execute(
+            "SELECT source, MAX(finished_at) AS at FROM runs WHERE status = 'ok' AND source != 'replies' GROUP BY source")}
+        if not read:
+            return {}
+        limit = datetime.fromisoformat(max(read.values())) - timedelta(days=UNREAD_DAYS)
+        return {source: at for source, at in read.items() if datetime.fromisoformat(at) < limit}
 
     def source_health(self, sources: set[str] | None = None, window: int = 3) -> list[dict]:
         """Sources that look broken, from their last `window` searches: an error every time, nothing read after

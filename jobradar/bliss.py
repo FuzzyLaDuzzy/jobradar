@@ -83,6 +83,8 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
     for j in listed:
         pay = salary.of_job(j, countries.salary_months(countries.current))
         status = j["status"] if j["active"] else f"{j['status']} (já não está publicada)"
+        if j["unconfirmed"]:
+            status += f" (por confirmar desde {j['unconfirmed'][:10]}: a app deixou de conseguir ler a fonte)"
         # one field per column, "-" when empty: a missing salary mustn't shift the date under "salário"
         lines.append(" | ".join(str(f) if f not in (None, "") else "-" for f in (
             j["uid"], j["title"], j["company"], j["location"], j["score"], status, pay and pay["text"],
