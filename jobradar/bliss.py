@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 from . import countries, i18n, levels, message, profile, salary, search
 from .db import STATUSES, Database
-from .text import normalize
+from .text import contains_term, normalize
 
 # What Bliss knows about the app and the person who made it: only public facts (no email, no phone)
 ABOUT = """O JobRadar é uma app livre e gratuita para procurar emprego, para Android, Windows, macOS e Linux
@@ -111,7 +111,9 @@ def snapshot(db: Database, cfg: dict, question: str, job_uid: str | None = None,
     if skills:
         lines += ["\n# Competências na pergunta: todos os anúncios que nomeiam pelo menos uma", *skills]
     lines.append("\n# Passagens dos anúncios mais próximas da pergunta")
-    lines += [f"[{uid}] {passage}" for uid, passage in search.find(question, listed, db, cfg, client)] or ["(nenhuma)"]
+    # each on one line: a line of an ad can't pass for another ad's passage or for a section
+    lines += [f"[{uid}] {' / '.join(passage.splitlines())}"
+              for uid, passage in search.find(question, listed, db, cfg, client)] or ["(nenhuma)"]
 
     return f"<dados>\n{_inert(chr(10).join(lines))}\n</dados>"
 
@@ -325,10 +327,36 @@ def _checked(action: dict, known: set[str], links: set[str]) -> dict | None:
     return None
 
 
+def _really_asked(action: dict, question: str, cfg: dict, jobs: dict[str, dict], job_uid: str | None) -> bool:
+    """Whether your last message names what the action changes. The AI's word isn't enough to do it without Confirm:
+    it reads the text of many ads, and one of them may tell it that you asked."""
+    said = normalize(question)
+
+    def named(words) -> bool:
+        return all(contains_term(said, w) for w in words)
+
+    kind = action["type"]
+    if kind in ("status", "note"):
+        job = jobs.get(action["uid"]) or {}
+        return action["uid"] == job_uid or bool(_words(question) & _words(f"{job.get('title')} {job.get('company')}"))
+    if kind == "exclude":
+        return named(action["words"])
+    if kind == "skills":
+        return named(action.get("add", []) + action.get("remove", []))
+    if kind == "search":
+        now = profile.from_config(cfg)
+        for key in set(action) - {"type", "asked"}:
+            new, old = action[key], now[key]
+            if new != old and not (isinstance(new, list) and named({*map(normalize, new)} ^ {*map(normalize, old)})):
+                return False
+        return True
+    return True  # add_job and watch only open links you wrote; refresh, write and practice change nothing of yours
+
+
 def _quotes(wanted, ads: dict[str, str]) -> list[dict]:
     """The quotes that are really in the ad they name (spaces, capitals and accents aside)."""
     def plain(text: str) -> str:
-        return " ".join(normalize(_inert(text)).split())
+        return " ".join(normalize(_inert(text)).replace("/", " ").split())  # " / " joins the lines of a passage
 
     out: list[dict] = []
     for quote in wanted if isinstance(wanted, list) else []:
@@ -377,5 +405,9 @@ def reply(messages: list[dict], db: Database, cfg: dict, client=None, job_uid: s
     system = SYSTEM.format(language="inglês" if i18n.language == "en" else "português europeu",
                            statuses=", ".join(STATUSES), levels=", ".join(levels.LEVELS), acting=ACTING[bool(auto)],
                            countries=", ".join(countries.COUNTRIES))
-    ads = {j["uid"]: j.get("description") or "" for j in db.all_jobs()}
-    return parse(message._generate(system, prompt, cfg, client), set(ads), links_in(last), ads)
+    jobs = {j["uid"]: j for j in db.all_jobs()}
+    ads = {uid: j.get("description") or "" for uid, j in jobs.items()}
+    answer = parse(message._generate(system, prompt, cfg, client), set(ads), links_in(last), ads)
+    for action in answer["actions"]:
+        action["asked"] = action["asked"] and _really_asked(action, question, cfg, jobs, job_uid)
+    return answer
