@@ -5,7 +5,7 @@ Every email and company here is made up."""
 import imaplib
 import re
 import shutil
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from email import message_from_bytes, policy
 from email.message import EmailMessage
 from email.utils import format_datetime
@@ -574,7 +574,7 @@ def test_the_next_checks_read_only_the_last_days_until_you_apply_again(db, gmail
     db.conn.execute("UPDATE runs SET started_at = ?", (an_hour_ago,))
     apply(db, "Outra Empresa")  # newer than the last check: its earlier emails are looked for too
     replies.check(db)
-    days = [(NOW.date() - datetime.strptime(c[-1], "%d-%b-%Y").date()).days for c in fake.commands]
+    days = [(date.today() - datetime.strptime(c[-1], "%d-%b-%Y").date()).days for c in fake.commands]
     assert days == [replies.DAYS, replies.MARGIN, replies.MARGIN, replies.DAYS]
 
 
