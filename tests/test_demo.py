@@ -111,6 +111,24 @@ def test_the_demo_cuts_the_jobs_over_the_years_limit():
     assert len(cut_after) == len(cut) and len(after) == len(jobs) + 3  # no limit: they're back (and 3 new ones)
 
 
+def test_the_demo_keeps_why_a_job_was_discarded_and_the_limit_that_follows():
+    shown, kept, cleared, limit, over, back = ask_demo("""
+        const jobs = async () => await ask("GET", "/api/jobs");
+        const shown = (await jobs()).filter((j) => j.status === "descartada").map((j) => j.discard_reason);
+        const job = (await jobs()).find((j) => j.status === "nova" && j.flags.years_required === 3);
+        const patch = (body) => ask("PATCH", "/api/jobs/" + encodeURIComponent(job.uid), body);
+        const kept = (await patch({ status: "descartada", reason: "anos" })).discard_reason;
+        const cleared = (await patch({ status: "nova" })).discard_reason;
+        // as in the app, a filter applies from the next search
+        const cut = async () => (await ask("POST", "/api/refresh"), await ask("GET", "/api/cut")).filter((c) => /\\(3\\)/.test(c.reason)).length;
+        const limit = await ask("POST", "/api/filters", { action: "add", field: "max_years", word: "2" });
+        const over = await cut();
+        await ask("POST", "/api/filters", { action: "remove", field: "max_years", word: String(limit.before) });
+        console.log(JSON.stringify([shown, kept, cleared, limit.changed, over, await cut()]));""")
+    assert shown == ["local"]  # the Discarded tab shows one reason from the start
+    assert (kept, cleared, limit, back) == ("anos", None, True, 0) and over > 0
+
+
 def test_the_demo_writes_a_reply_and_keeps_it():
     got = ask_demo("""
         const out = [];

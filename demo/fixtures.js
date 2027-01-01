@@ -31,7 +31,7 @@
     ["Cávado Software", "DevOps Engineer", "Barcelos", "smartrecruiters:CavadoSoftware", 66, "nova", 10, "Full-time",
       "hybrid", ["zona preferida", "devops, kubernetes, ci/cd"], null, 2],
     ["Norte AI", "MLOps Engineer", "Porto (híbrido)", "lever:norteai", 54, "descartada", 12, "Full-time", "hybrid",
-      ["mlops, python, docker"], null, 3],
+      ["mlops, python, docker"], null, 3, { discard_reason: "local" }],
     ["Braga Data Labs", "BI Developer", "Braga", "sapo", 69, "nova", 5, "Full-Time", "hybrid",
       ["zona preferida", "sql, power bi, data"], null, 0],
     ["Minho Robotics", "Embedded Software Engineer", "Braga", "workable", 57, "nova", 7, "Full-time", "on-site",
