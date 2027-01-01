@@ -160,7 +160,8 @@ def decisions_text(examples: dict | None) -> str:
     if (examples or {}).get("liked"):
         parts.append("Jobs the candidate applied to or saved (more like these):\n" + lines(examples["liked"]))
     if (examples or {}).get("disliked"):
-        parts.append("Jobs the candidate discarded (fewer like these):\n" + lines(examples["disliked"]))
+        parts.append("Jobs the candidate discarded (fewer like these; in brackets, the candidate's reason):\n"
+                     + lines(examples["disliked"]))
     return "\n\n".join(parts) + "\n\n" if parts else ""
 
 

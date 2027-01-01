@@ -24,7 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from . import config as config_mod
 from . import bliss, countries, discover, gemini, i18n, levels, link, message, practice, profile, replies, salary, scoring, skills, watch
 from .i18n import t
-from .db import APPLIED, STATUSES, Database
+from .db import APPLIED, DISCARD_REASONS, STATUSES, Database
 from .filters import reason_label
 from .models import Job
 from .text import normalize
@@ -41,6 +41,7 @@ TOKEN_COOKIE = "jobradar"
 class JobUpdate(BaseModel):
     status: str | None = None
     notes: str | None = None
+    reason: str | None = None  # why it was discarded (db.DISCARD_REASONS); "": taken back
 
 
 class NewJob(BaseModel):
@@ -108,11 +109,11 @@ class LanguageBody(BaseModel):
 class FilterBody(BaseModel):
     """One word more or less in a filter: from the ✂ tab, the change that would have kept a job ("stop cutting
     titles with lead", "add Lousado to the area", "look for Lead jobs too"); from Bliss, an exclusion ("stop
-    showing me Randstad") and its Undo."""
+    showing me Randstad") and its Undo. max_years: the word is the new limit of years (0: none)."""
 
     action: Literal["remove", "add"]
     field: Literal["exclude_title_keywords", "exclude_keywords", "exclude_companies", "title_keywords", "locations",
-                   "levels"]
+                   "levels", "max_years"]
     word: str = Field(min_length=1, max_length=60)
 
     @field_validator("word")
@@ -511,6 +512,13 @@ def create_app(
             raise HTTPException(400, t("entrada inválida"))
         try:
             search = config_mod.load(config_path).get("search") or {}
+            if body.field == "max_years":  # one number, not a list; `before` is what its Undo puts back
+                if not (body.word.isdecimal() and int(body.word) <= 15):
+                    raise HTTPException(400, t("entrada inválida"))
+                limit, old = int(body.word), int(search.get("max_years") or 0)
+                if limit != old:
+                    config_mod.update({("search", "max_years"): limit}, config_path)
+                return {"field": body.field, "values": [limit], "before": old, "changed": limit != old}
             before = list(search.get(body.field) or [])
             values = list(before)
             if body.field == "levels":  # one more level, next to the ones looked for now
@@ -768,11 +776,13 @@ def create_app(
     def update_job(uid: str, body: JobUpdate):
         if body.status is not None and body.status not in STATUSES:
             raise HTTPException(400, t("Estado inválido. Usa: {options}", options=", ".join(STATUSES)))
-        job = db.update(uid, status=body.status, notes=body.notes)
+        if body.reason and body.reason not in DISCARD_REASONS:
+            raise HTTPException(400, t("entrada inválida"))
+        job = db.update(uid, status=body.status, notes=body.notes, reason=body.reason)
         if job is None:
             raise HTTPException(404, t("Vaga não encontrada"))
         for copy in db.copies(uid):  # the same job on another site shows as one card: keep them in step
-            db.update(copy, status=body.status, notes=body.notes)
+            db.update(copy, status=body.status, notes=body.notes, reason=body.reason)
         return job
 
     @app.post("/api/refresh")

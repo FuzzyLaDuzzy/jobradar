@@ -18,6 +18,9 @@ STATUSES = ("nova", "guardada", "candidatei", "entrevista", "oferta", "rejeitada
 # the statuses of a job you applied to: "Applications" tab, and the date you applied stays
 APPLIED = ("candidatei", "entrevista", "oferta", "rejeitada")
 _TRACKED = ("guardada",) + APPLIED  # listed even when they no longer pass the filters
+# why you discarded a job (one tap, or nothing), and what the AI reads (decision_examples)
+DISCARD_REASONS = {"anos": "asks for too many years of experience", "tipo": "wrong kind of work",
+                   "empresa": "not this company", "salario": "the pay is too low", "local": "not in this place"}
 # days without a good reading of a source before its jobs say so: in 58 days of searches, the passing failures lasted
 # 1.3 days at most, and the browser checks (Accenture, Aptiv) up to weeks
 UNREAD_DAYS = 2
@@ -208,7 +211,7 @@ class Database:
         self.conn.executescript(SCHEMA)
         columns = {r["name"] for r in self.conn.execute("PRAGMA table_info(jobs)")}
         for name, kind in (("matches", "INTEGER DEFAULT 1"), ("logo", "TEXT"), ("applied_at", "TEXT"), ("saved_at", "TEXT"),
-                           ("interviewed_at", "TEXT")):
+                           ("interviewed_at", "TEXT"), ("discard_reason", "TEXT")):
             if name not in columns:  # databases created by older versions
                 self.conn.execute(f"ALTER TABLE jobs ADD COLUMN {name} {kind}")
                 if name == "saved_at":  # the real date is unknown: the ones saved by then count from now
@@ -270,7 +273,7 @@ class Database:
             return 0
         with self._lock:
             old = [dict(r) for r in self.conn.execute(
-                "SELECT uid, company, title, location, status, notes, applied_at, saved_at, interviewed_at FROM jobs "
+                "SELECT uid, company, title, location, status, notes, applied_at, saved_at, interviewed_at, discard_reason FROM jobs "
                 "WHERE source = ? AND active = 0 AND (status != 'nova' OR notes != '') ORDER BY last_seen DESC",
                 (source,))]
             moved = 0
@@ -283,11 +286,12 @@ class Database:
                 old.remove(match)
                 flags = json.loads(new["flags"] or "{}") | {"reposted": True}
                 self.conn.execute("UPDATE jobs SET status = ?, notes = ?, applied_at = ?, saved_at = ?, interviewed_at = ?, "
-                                  "flags = ? WHERE uid = ?", (match["status"], match["notes"], match["applied_at"],
-                                                              match["saved_at"], match["interviewed_at"], json.dumps(flags), uid))
+                                  "discard_reason = ?, flags = ? WHERE uid = ?",
+                                  (match["status"], match["notes"], match["applied_at"], match["saved_at"],
+                                   match["interviewed_at"], match["discard_reason"], json.dumps(flags), uid))
                 # the old copy is closed and out of the list: everything you had on it is on the new one now
                 self.conn.execute("UPDATE jobs SET status = 'nova', notes = '', applied_at = NULL, saved_at = NULL, "
-                                  "interviewed_at = NULL, matches = 0 WHERE uid = ?", (match["uid"],))
+                                  "interviewed_at = NULL, discard_reason = NULL, matches = 0 WHERE uid = ?", (match["uid"],))
                 self.conn.execute("UPDATE replies SET job_uid = ? WHERE job_uid = ?", (uid, match["uid"]))
                 moved += 1
             self.conn.commit()
@@ -348,9 +352,12 @@ class Database:
         ).fetchall()
 
     def update(self, uid: str, status: str | None = None, notes: str | None = None, title: str | None = None,
-               applied_at: str | None = None) -> dict | None:
+               applied_at: str | None = None, reason: str | None = None) -> dict | None:
+        """reason: why it was discarded, one of DISCARD_REASONS; "" takes it back."""
         if status is not None and status not in STATUSES:
             raise ValueError(f"Estado inválido: {status}")
+        if reason and reason not in DISCARD_REASONS:
+            raise ValueError(f"Motivo inválido: {reason}")
         with self._lock:
             if status is not None:
                 self.conn.execute("UPDATE jobs SET status = ? WHERE uid = ?", (status, uid))
@@ -367,6 +374,11 @@ class Database:
                 self.conn.execute("UPDATE jobs SET saved_at = COALESCE(saved_at, ?) WHERE uid = ?", (_now(), uid))
             elif status == "nova":
                 self.conn.execute("UPDATE jobs SET saved_at = NULL WHERE uid = ?", (uid,))
+            if status not in (None, "descartada"):
+                self.conn.execute("UPDATE jobs SET discard_reason = NULL WHERE uid = ?", (uid,))
+            if reason is not None:
+                self.conn.execute("UPDATE jobs SET discard_reason = ? WHERE uid = ? AND status = 'descartada'",
+                                  (reason or None, uid))
             if notes is not None:
                 self.conn.execute("UPDATE jobs SET notes = ? WHERE uid = ?", (notes, uid))
             if title is not None:
@@ -420,13 +432,18 @@ class Database:
                 if key and j["uid"] != uid and duplicate_key(j) == key and _is_copy(j, job)]
 
     def decision_examples(self, limit: int = 8) -> dict:
-        """Your latest choices, for the AI score: jobs you applied to or saved, and jobs you discarded."""
+        """Your latest choices, for the AI score: jobs you applied to or saved, and jobs you discarded: first the
+        ones that say why, with the reason ahead of the title (decisions_text cuts a long line at the end)."""
+        def line(job: sqlite3.Row) -> str:
+            why = DISCARD_REASONS.get(job["discard_reason"])
+            return (f"[{why}] " if why else "") + job["title"] + (f" ({job['company']})" if job["company"] else "")
+
         def titles(statuses: tuple[str, ...]) -> list[str]:
             marks = ", ".join("?" for _ in statuses)
             rows = self.conn.execute(
-                f"SELECT title, company FROM jobs WHERE status IN ({marks}) AND source != 'email' "
-                "ORDER BY COALESCE(applied_at, last_seen) DESC LIMIT ?", (*statuses, limit)).fetchall()
-            return [f"{r['title']} ({r['company']})" if r["company"] else r["title"] for r in rows]
+                f"SELECT title, company, discard_reason FROM jobs WHERE status IN ({marks}) AND source != 'email' "
+                "ORDER BY discard_reason IS NULL, COALESCE(applied_at, last_seen) DESC LIMIT ?", (*statuses, limit)).fetchall()
+            return [line(r) for r in rows]
 
         return {"liked": titles(_TRACKED), "disliked": titles(("descartada",))}
 

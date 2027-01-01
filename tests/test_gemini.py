@@ -147,7 +147,7 @@ def test_scoring_learns_from_your_choices(cfg, monkeypatch):
     scoring.llm_score(job, gemini_cfg(cfg), client(handler), examples)
     prompt = seen[0]
     assert "applied to or saved (more like these):\n- AI Engineer (Acme)\n- Backend Developer (Beta)" in prompt  # one line each
-    assert "discarded (fewer like these):\n- SAP Consultant (Gamma)" in prompt
+    assert "the candidate's reason):\n- SAP Consultant (Gamma)" in prompt
     assert prompt.index("discarded") < prompt.index("Job posting:")
     scoring.llm_score(job, gemini_cfg(cfg), client(handler))  # no choices yet: no section
     assert "more like these" not in seen[1]
