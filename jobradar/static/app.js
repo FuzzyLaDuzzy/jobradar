@@ -1596,8 +1596,8 @@ createApp({
       if (!document.startViewTransition || motionOff()) return this.setTheme(theme);
       const x = e && e.clientX ? e.clientX : innerWidth - 40;
       const y = e && e.clientY ? e.clientY : 40;
-      document.documentElement.style.setProperty("--reveal-x", x + "px");
-      document.documentElement.style.setProperty("--reveal-y", y + "px");
+      document.documentElement.style.setProperty("--reveal-x", x / pageZoom() + "px");
+      document.documentElement.style.setProperty("--reveal-y", y / pageZoom() + "px");
       document.documentElement.classList.add("theme-reveal");
       const done = document.startViewTransition(() => this.setTheme(theme));
       done.finished.finally(() => document.documentElement.classList.remove("theme-reveal"));

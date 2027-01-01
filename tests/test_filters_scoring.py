@@ -179,6 +179,11 @@ def test_academic_internship_contract_dropped(cfg):
     ("A sabbatical after 5 years service", None),
     ("Fixed-term contract (2 years)", None),
     ("For players who are at least 6 years old", None),
+    # the overall years come first, the ones of a tool after them: the job asks for the first
+    ("- 5+ years of software development experience, with 3+ years of experience in Go", 5),
+    ("2-4 years of experience as a DevOps Engineer. 1+ years of experience maintaining pipelines", 2),
+    ("Seniority: Senior-Level (5+ Years). Minimum of 3 years of experience with Next.js", 5),
+    ("Experience: 1+ years with Python. 3 years of experience with SQL is a plus", 1),
 ])
 def test_years_required(text, years):
     assert years_required(job(description=text)) == years
