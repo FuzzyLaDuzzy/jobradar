@@ -37,6 +37,22 @@ def test_linkedin_alert_in_english_by_its_structure():
     assert [j.location for j in email_alerts.parse_linkedin(msg)] == ["Braga, Portugal", "Braga, Portugal"]
 
 
+@pytest.mark.parametrize("opening", [
+    "Olá, Ana.\nAcme Lda está contratando para uma vaga de PHP Backend. Isso é baseado no seu alerta de “PHP”.  ",
+    "Seu alerta de vaga para PHP em: Braga foi criado\n4 vagas novas correspondem às suas preferências.\n   ",
+    "Hi Ana,\nAcme Lda is hiring for a PHP Backend role. This is based on your “PHP” alert.",
+])
+def test_what_a_linkedin_alert_opens_with_is_not_a_job(opening):
+    # 105 of 114 alerts read on 01/01/2027 open like this: their first job was read as "Olá, Ana."
+    msg = load("linkedin_alert.eml")
+    body = msg.get_body(("plain",))
+    first, rest = body.get_content().split("\n", 1)
+    body.set_content(opening + "\n" + rest)
+    assert [(j.title, j.company, j.location) for j in email_alerts.parse_linkedin(msg)] == [
+        ("PHP Backend (Híbrido @ Braga)", "KCS iT", "Braga e Região"),
+        ("Senior Frontend Developer", "Decskill", "Braga e Região")]
+
+
 def test_only_linkedin_job_alerts_count():
     msg = load("linkedin_alert.eml")
     assert email_alerts.is_linkedin_alert(msg)

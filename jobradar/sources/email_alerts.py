@@ -96,6 +96,10 @@ def parse_linkedin(msg: EmailMessage) -> list[Job]:
             continue
         lines = [ln.strip() for ln in text[:found.start()].splitlines()]
         useful = [ln for ln in lines if ln and not _ALERT_LINE.search(ln)]
+        # the first block may open with sentences ("Olá, Ana.", "X está contratando para…", "4 vagas novas…"): they
+        # end in a full stop or a comma, which a title doesn't
+        while not jobs and len(useful) > 3 and useful[0].endswith((".", ",")):
+            useful.pop(0)
         if len(useful) < 3:
             continue
         title, company, location = useful[:3]  # what follows (the "is hiring", "apply" lines) isn't data
