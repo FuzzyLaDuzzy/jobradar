@@ -100,6 +100,57 @@ def test_the_limit_of_years_from_a_discarded_job(client, config):
     assert ask("2").json() == {"field": "max_years", "values": [2], "before": 0, "changed": True}
     assert yaml.safe_load(config.read_text(encoding="utf-8"))["search"]["max_years"] == 2
     assert ask("2").json()["changed"] is False
-    assert ask("0").json() == {"field": "max_years", "values": [0], "before": 2, "changed": True}  # its Undo
-    assert ask("16").status_code == 400 and ask("dois").status_code == 400
-    assert client.post("/api/filters", json={"action": "remove", "field": "max_years", "word": "2"}).status_code == 400
+    assert ask("4").json() == {"field": "max_years", "values": [2], "before": 2, "changed": False}  # it only gets tighter
+    assert ask("0").status_code == 400 and ask("16").status_code == 400 and ask("dois").status_code == 400
+    undo = client.post("/api/filters", json={"action": "remove", "field": "max_years", "word": "0"}).json()
+    assert undo == {"field": "max_years", "values": [0], "before": 2, "changed": True}
+
+
+# --- the filter a reason suggests (discardTip in app.js, run by Node) ---
+
+def tip(reason, job, *others):
+    if not shutil.which("node"):
+        pytest.skip("needs Node")
+    page = """const app = { component: () => app, mount() {} };
+        globalThis.window = globalThis;
+        globalThis.Vue = { createApp: () => app };
+        globalThis.document = { documentElement: { dataset: {} } };\n"""
+    jobs = [{"uid": str(i), "status": "nova", "active": True, "company": "Gamma", "location": "Braga, Portugal",
+             "flags": {}, **j} for i, j in enumerate([job, *others])]
+    ask = f"(() => {{ const jobs = {json.dumps(jobs)}; return discardTip(jobs[0], {json.dumps(reason)}, jobs); }})()"
+    done = subprocess.run(["node", "-"], input=f"{page}{APP_JS}\nprocess.stdout.write(JSON.stringify({ask}));",
+                          capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def asks(years, **more):
+    return {"title": "Developer", "flags": {"years_required": years}, **more}
+
+
+def test_too_many_years_suggests_a_limit_just_below():
+    got = tip("anos", asks(5), asks(5), asks(7), asks(4), asks(8, status="candidatei"), asks(9, active=False))
+    assert got == {"field": "max_years", "years": 5, "words": [{"word": "4", "others": 2}]}
+    assert tip("anos", asks(1)) is None  # a limit of 0 would mean no limit
+    assert tip("anos", {"title": "Developer"}) is None  # the ad doesn't say
+
+
+def test_the_kind_of_work_suggests_words_of_the_title_you_never_wanted():
+    job = {"title": "Junior SAP FI/CO Developer (m/f) - Braga"}
+    got = tip("tipo", job, {"title": "Backend Developer", "status": "candidatei"}, {"title": "Consultor SAP"}, {"title": "SAPO Editor"})
+    assert got == {"field": "exclude_title_keywords",
+                   "words": [{"word": "sap", "others": 1}, {"word": "fi", "others": 0}, {"word": "co", "others": 0}]}
+    assert tip("tipo", {"title": "Developer"}, {"title": "Web Developer", "status": "guardada"}) is None
+
+
+def test_a_company_suggests_hiding_it_and_the_rest_only_teach_the_ai():
+    job = {"title": "Developer"}
+    assert tip("empresa", job, {"title": "QA"}, {"title": "QA", "company": "Delta"}) == {
+        "field": "exclude_companies", "words": [{"word": "Gamma", "others": 1}]}
+    assert tip("salario", job) is None and tip("local", job) is None
+    assert set(DISCARD_REASONS) == {"anos", "tipo", "empresa", "salario", "local"}
+
+
+def test_the_page_offers_every_reason_the_database_takes():
+    block = APP_JS[APP_JS.index("const REASONS = "):]
+    assert all(f'"{key}"' in block[:block.index("];")] for key in DISCARD_REASONS)

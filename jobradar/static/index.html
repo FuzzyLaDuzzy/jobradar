@@ -399,8 +399,12 @@
         <a class="btn" :href="j.url" target="_blank" rel="noopener">{{ t('Abrir ↗') }}</a>
         <button class="btn" v-if="j.status === 'nova'" @click="setStatus(j, 'guardada')">{{ t('★ Guardar') }}</button>
         <!-- the system's own menu: on a phone it opens the phone's list -->
-        <select class="status" :class="j.status" :value="j.status" @change="setStatus(j, $event.target.value)" :aria-label="t('Estado')">
+        <select class="status" :class="j.status" :value="j.status" @change="pickStatus(j, $event.target.value)" :aria-label="t('Estado')">
           <option v-for="s in statuses" :key="s.key" :value="s.key">{{ s.label }}</option>
+        </select>
+        <select v-if="j.status === 'descartada'" :value="j.discard_reason || ''" @change="saveReason(j, $event.target.value)" :aria-label="t('Porque descartaste esta vaga?')">
+          <option value="">{{ t('Porquê?') }}</option>
+          <option v-for="r in reasons" :key="r.key" :value="r.key">{{ r.label }}</option>
         </select>
       </div>
     </article>
@@ -679,6 +683,7 @@
         <button type="button" class="btn ghost" v-if="canHide(triageJob)" @click="hideCompany(triageJob)">{{ t('🚫 Não mostrar esta empresa') }}</button>
         <span v-if="triageJob">{{ t('No telemóvel, desliza a vaga: para a direita guarda, para a esquerda descarta.') }}</span>
       </p>
+      <div id="triage-why"></div>
     </div>
   </div>
   </transition>
@@ -969,6 +974,22 @@
     </form>
   </aside>
   </transition>
+
+  <!-- ✕ why a job was discarded: asked once, over the list or inside the triage (the key: a teleport looks for its
+       place only when it's made) -->
+  <teleport v-if="why" to="#triage-why" :disabled="!triage.open" defer :key="why.job.uid + triage.open">
+    <div class="why" role="group" :aria-label="t('Porque descartaste esta vaga?')">
+      <span role="status">{{ why.reason ? whyText : t('Descartaste “{title}”. Porquê?', { title: why.job.title }) }}</span>
+      <template v-if="!why.reason">
+        <button v-for="(r, i) in reasons" :key="r.key" type="button" class="btn" @click="answerWhy(r.key)">{{ r.label }}<kbd v-if="triage.open">{{ i + 1 }}</kbd></button>
+        <button type="button" class="btn ghost" v-if="!triage.open" @click="undoWhy">↶ {{ t('Desfazer') }}</button>
+      </template>
+      <template v-else-if="why.tip">
+        <button v-for="w in why.tip.words" :key="w.word" type="button" class="btn" @click="applyWhy(w.word)">{{ whyButton(w) }}</button>
+      </template>
+      <button type="button" class="btn ghost" @click="why = null" :aria-label="t('Fechar')">✕</button>
+    </div>
+  </teleport>
 
   <transition name="toast" mode="out-in">
     <div class="toast" :class="{ acts: toastAction }" v-if="toast" :key="toast" role="status">{{ toast }}<button type="button" v-if="toastAction" @click="undoToast">{{ t('Desfazer') }}</button><i class="toast-life" aria-hidden="true"></i></div>

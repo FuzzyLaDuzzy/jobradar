@@ -294,7 +294,7 @@ details textarea {
 
 .actions { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; }
 .actions .btn { padding: 6px 11px; }
-.actions select.status {
+.actions select {
   font: inherit; font-size: 13.5px; font-weight: 500; color: var(--text); background: var(--surface);
   border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; cursor: pointer;
 }
@@ -413,6 +413,17 @@ details textarea.ai-text { min-height: 260px; }
   margin-left: 14px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600;
   text-decoration: underline; cursor: pointer;
 }
+
+/* ✕ why a job was discarded: over the list, or the last line of the triage, which keeps the room for it */
+.why { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; font-size: 14px; animation: fade-up .3s var(--ease-out); }
+.why > span { flex: 0 1 auto; overflow-wrap: anywhere; }
+.why .btn { padding: 5px 10px; }
+#app > .why {
+  position: fixed; left: 12px; right: 12px; bottom: 20px; width: fit-content; max-width: min(860px, calc(100% - 24px)); margin: 0 auto;
+  z-index: 19; padding: 10px 14px; background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .22);
+}
+#triage-why { min-height: 72px; display: grid; align-items: center; }
 
 /* the search's progress */
 .progress { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 18px 0 2px; font-size: 13.5px; }
@@ -774,7 +785,7 @@ details[open] > summary::before { transform: rotate(45deg); }
   .card { grid-template-columns: 46px 1fr; gap: 12px; padding: 14px; }
   .score { width: 44px; height: 44px; font-size: 15px; }
   .actions { grid-column: 1 / -1; }
-  .actions .btn, .actions select.status { flex: 1 1 auto; }
+  .actions .btn, .actions select { flex: 1 1 auto; }
   /* the search across the screen, the menu beside it */
   .top-actions { width: 100%; gap: 8px; }
   .top-actions .btn.primary { flex: 1; }

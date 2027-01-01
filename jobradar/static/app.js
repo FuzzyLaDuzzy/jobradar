@@ -506,6 +506,18 @@ const EN = {
   "{i} de {n}": "{i} of {n}",
   "Saltar": "Skip",
   "Desfazer": "Undo",
+  "Porque descartaste esta vaga?": "Why did you discard this job?",
+  "Descartaste “{title}”. Porquê?": "You discarded “{title}”. Why?",
+  "Porquê?": "Why?",
+  "Anos a mais": "Too many years",
+  "Tipo de trabalho": "Kind of work",
+  "Salário": "Pay",
+  "Local": "Place",
+  "Anotado: {reason}.": "Noted: {reason}.",
+  "Outras novas que pedem {years}+ anos: {n}.": "Other new jobs asking for {years}+ years: {n}.",
+  "Outras novas da {company}: {n}.": "Other new jobs at {company}: {n}.",
+  "Cortar também os títulos com uma destas palavras? Entre parênteses, quantas outras novas a têm.": "Cut the titles with one of these words too? In brackets, how many other new jobs have it.",
+  "Esconder as que pedem {years}+ anos": "Hide the ones asking for {years}+ years",
   "No telemóvel, desliza a vaga: para a direita guarda, para a esquerda descarta.": "On a phone, swipe the job: right saves it, left discards it.",
   "Acabaste a triagem": "Triage done",
   "{saved} guardadas · {discarded} descartadas · {applied} candidaturas · {skipped} saltadas": "{saved} saved · {discarded} discarded · {applied} applied · {skipped} skipped",
@@ -848,6 +860,36 @@ const LEVELS = [
   { id: "senior", name: "Sénior" }, { id: "lead", name: "Liderança" },
 ];
 
+// ✕ why a job was discarded (db.DISCARD_REASONS), in the order of the keys 1-5
+const REASONS = [["anos", "Anos a mais"], ["tipo", "Tipo de trabalho"], ["empresa", "Empresa"], ["salario", "Salário"], ["local", "Local"]];
+
+// a title's words, as the filters compare them: whole, without the ones that say nothing
+const EMPTY_WORDS = new Set(("the and for with of in at or to on it de da do das dos para com em e na no ou m/f mf hm sr jr").split(" "));
+function titleWords(title) {
+  return [...new Set((title || "").toLowerCase().split(/[^\p{L}\p{N}.#+]+/u))]
+    .filter((w) => w.length >= 2 && !EMPTY_WORDS.has(w) && !/^\d+$/.test(w));
+}
+
+// the filter a reason suggests, null when there's none (the AI reads the reason anyway). others: how many of your
+// other new jobs each choice takes. A word from a job you saved or applied to is never offered, nor a level or the place
+const LEVEL_WORDS = ["junior", "júnior", "trainee", "intern", "internship", "graduate", "estágio", "estagio", "estagiário"];
+function discardTip(job, reason, jobs) {
+  const others = (match) => jobs.filter((j) => j.uid !== job.uid && j.status === "nova" && j.active && match(j)).length;
+  const years = job.flags.years_required;
+  if (reason === "anos" && years >= 2) {
+    return { field: "max_years", years, words: [{ word: String(years - 1), others: others((j) => j.flags.years_required >= years) }] };
+  }
+  if (reason === "empresa") {
+    return { field: "exclude_companies", words: [{ word: job.company, others: others((j) => j.company === job.company) }] };
+  }
+  if (reason !== "tipo") return null;
+  const wanted = jobs.filter((j) => !["nova", "descartada"].includes(j.status)).flatMap((j) => titleWords(j.title));
+  const skip = new Set([...wanted, ...LEVEL_WORDS, ...titleWords(job.location)]);
+  const words = titleWords(job.title).filter((w) => !skip.has(w)).slice(0, 4)
+    .map((word) => ({ word, others: others((j) => titleWords(j.title).includes(word)) }));
+  return words.length ? { field: "exclude_title_keywords", words } : null;
+}
+
 function fileAsBase64(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -1134,6 +1176,7 @@ createApp({
       cvOver: false,
       toast: "",
       toastAction: null, // the Undo of the message on screen, when it has one
+      why: null, // the job just discarded, while the page asks why: { job, before, reason, tip }
       showWeak: false, // the new jobs with a low score (below scoring.WEAK), which wait behind a line
       showOld: false, // the new jobs seen more than OLD_DAYS ago, behind a line of their own
       // ⚡ triage: jobs one at a time; history: what was decided and the status before, for Undo; dx: how far a finger dragged the card
@@ -1330,6 +1373,19 @@ createApp({
       return { top, none: this.runs.filter(quiet) };
     },
     // how many filters are on, for the "Filters · 2" button (the order isn't a filter)
+    reasons() {
+      return REASONS.map(([key, label]) => ({ key, label: this.t(label) }));
+    },
+    // after the answer: what a filter would do, next to its buttons
+    whyText() {
+      const { reason, tip, job } = this.why;
+      const noted = this.t("Anotado: {reason}.", { reason: this.reasons.find((r) => r.key === reason).label });
+      if (!tip) return noted;
+      const n = tip.words[0].others;
+      return noted + " " + (tip.field === "max_years" ? this.t("Outras novas que pedem {years}+ anos: {n}.", { years: tip.years, n })
+        : tip.field === "exclude_companies" ? this.t("Outras novas da {company}: {n}.", { company: job.company, n })
+        : this.t("Cortar também os títulos com uma destas palavras? Entre parênteses, quantas outras novas a têm."));
+    },
     activeFilters() {
       return [this.source, this.minScore, this.minSalary, this.showInactive].filter(Boolean).length;
     },
@@ -1612,6 +1668,7 @@ createApp({
         job.applied_at = saved.applied_at;
         job.saved_at = saved.saved_at;
         job.interviewed_at = saved.interviewed_at;
+        job.discard_reason = saved.discard_reason;
         if (next !== previous && !undo) this.cheer(job, next);
       } catch (e) {
         job.status = previous;
@@ -1619,12 +1676,83 @@ createApp({
       }
     },
 
+    // a status picked on a card. Discarded: the page asks why, and goes on if you don't say
+    async pickStatus(job, status) {
+      const before = job.status;
+      await this.setStatus(job, status);
+      if (status === "descartada" && job.status === status) this.askWhy(job, before);
+    },
+
+    askWhy(job, before) {
+      this.why = { job, before, reason: "", tip: null };
+      this.hideWhyLater();
+    },
+
+    // over the list it leaves by itself, but not from under the mouse or the keyboard; in the triage it waits
+    hideWhyLater() {
+      clearTimeout(this._whyTimer);
+      if (this.triage.open) return;
+      this._whyTimer = setTimeout(() => {
+        if (document.querySelector(".why:hover, .why:focus-within")) this.hideWhyLater();
+        else this.why = null;
+      }, 12000);
+    },
+
+    async saveReason(job, reason) {
+      try {
+        const saved = await this.api(`/api/jobs/${encodeURIComponent(job.uid)}`, { method: "PATCH", body: JSON.stringify({ reason }) });
+        job.discard_reason = saved.discard_reason;
+        return true;
+      } catch (e) {
+        this.showToast(this.t("Não foi possível guardar: {error}", { error: e.message }));
+      }
+    },
+
+    async answerWhy(reason) {
+      const { job } = this.why;
+      if (this.triage.open) this.$refs.triage.focus(); // the button pressed goes away: the keys go on working
+      if (!(await this.saveReason(job, reason)) || !this.why || this.why.job !== job) return;
+      const tip = reason === "empresa" && !this.canHide(job) ? null : discardTip(job, reason, this.jobs);
+      Object.assign(this.why, { reason, tip });
+      this.hideWhyLater();
+    },
+
+    whyButton(word) {
+      const { tip } = this.why;
+      return tip.field === "max_years" ? this.t("Esconder as que pedem {years}+ anos", { years: tip.years })
+        : tip.field === "exclude_companies" ? this.t("🚫 Não mostrar esta empresa") : `“${word.word}” (${word.others})`;
+    },
+
+    async applyWhy(word) {
+      const { tip, job } = this.why;
+      this.why = null;
+      if (this.triage.open) this.$refs.triage.focus();
+      if (tip.field === "exclude_companies") return this.hideCompany(job);
+      const change = (action, value) => this.api("/api/filters", {
+        method: "POST", body: JSON.stringify({ action, field: tip.field, word: String(value) }) });
+      try {
+        const done = await change("add", word);
+        this.showToast(this.t("Filtro mudado: vale a partir da próxima procura."),
+          done.changed ? () => change("remove", done.before ?? word) : null);
+      } catch (e) {
+        this.showToast(this.t("Não foi possível mudar o filtro: {error}", { error: e.message }));
+      }
+    },
+
+    undoWhy() {
+      const { job, before } = this.why;
+      this.why = null;
+      this.setStatus(job, before, true);
+    },
+
     openTriage(jobs) {
+      this.why = null;
       this.triage = { open: true, queue: [...jobs], index: 0, history: [], dir: "", dx: 0, startX: null };
       this.$nextTick(() => this.$refs.triage && this.$refs.triage.focus());
     },
 
     closeTriage(tab) {
+      this.why = null;
       this.triage.open = false;
       if (tab) this.tab = tab;
     },
@@ -1639,7 +1767,7 @@ createApp({
       const before = job.status;
       tr.history.push({ job, status, before });
       tr.index++;
-      if (status && status !== before) this.setStatus(job, status); // keeping a saved job changes nothing
+      if (status && status !== before) this.pickStatus(job, status); // keeping a saved job changes nothing
       // the last one: a burst for a finished triage
       if (tr.index >= tr.queue.length) setTimeout(() => celebrate(innerWidth / 2, innerHeight / 2.4, "big"), 250);
     },
@@ -1648,6 +1776,7 @@ createApp({
       const tr = this.triage;
       const last = tr.history.pop();
       if (!last) return;
+      this.why = null;
       if (last.status !== last.before && last.job.status === last.status) this.setStatus(last.job, last.before, true);
       tr.dir = "back";
       tr.index--;
@@ -1676,7 +1805,8 @@ createApp({
         o: () => this.triageJob && window.open(this.triageJob.url, "_blank", "noopener"),
         Escape: () => this.closeTriage(),
       };
-      const action = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      const reason = this.why && !this.why.reason && REASONS[e.key - 1]; // 1-5: why the last one was discarded
+      const action = reason ? () => this.answerWhy(reason[0]) : keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
       if (!action) return;
       e.preventDefault();
       action();
@@ -1853,9 +1983,7 @@ createApp({
         };
       }
       if (c.kind === "fora da área") {
-        const skip = new Set(["the", "and", "for", "with", "de", "da", "do", "das", "dos", "para", "com", "em", "e", "m/f"]);
-        const words = [...new Set(c.title.toLowerCase().split(/[^\p{L}\p{N}.#+]+/u))]
-          .filter((w) => w.length >= 3 && !skip.has(w) && !/^\d+$/.test(w)).slice(0, 4);
+        const words = titleWords(c.title).filter((w) => w.length >= 3).slice(0, 4);
         return words.length ? {
           text: this.t("O título não tem nenhuma das tuas palavras de área. Acrescentar uma?"),
           action: "add", field: "title_keywords", words, button: (w) => "＋ " + w,

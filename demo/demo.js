@@ -266,6 +266,11 @@
 
   // the exclusion lists, and one more word in the area words, the zone or the levels (as /api/filters)
   function filters({ action, field, word }) {
+    if (field === "max_years") {
+      const before = state.profile.max_years || 0;
+      state.profile.max_years = action === "add" && before ? Math.min(before, Number(word)) : Number(word);
+      return json({ field, values: [state.profile.max_years], before, changed: state.profile.max_years !== before });
+    }
     const excluding = field in state.filters;
     const linked = { title_keywords: "positions", locations: "locations", levels: "levels" }[field];
     if ((action === "remove" && !excluding) || (!excluding && !linked) || !word) return fail(400, L("entrada inválida", "invalid entry"));
@@ -311,6 +316,8 @@
       if (["entrevista", "oferta"].includes(body.status)) job.interviewed_at = job.interviewed_at || now();
       else if (["nova", "guardada", "candidatei"].includes(body.status)) job.interviewed_at = null;
     }
+    if (job.status !== "descartada") job.discard_reason = null;
+    else if (typeof body.reason === "string") job.discard_reason = body.reason || null;
     if (typeof body.notes === "string") job.notes = body.notes;
     return job;
   }

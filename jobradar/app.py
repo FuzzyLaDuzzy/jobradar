@@ -109,7 +109,8 @@ class LanguageBody(BaseModel):
 class FilterBody(BaseModel):
     """One word more or less in a filter: from the ✂ tab, the change that would have kept a job ("stop cutting
     titles with lead", "add Lousado to the area", "look for Lead jobs too"); from Bliss, an exclusion ("stop
-    showing me Randstad") and its Undo. max_years: the word is the new limit of years (0: none)."""
+    showing me Randstad") and its Undo. max_years: the word is a limit of years,
+    which "add" only makes tighter and "remove" puts back (0: none)."""
 
     action: Literal["remove", "add"]
     field: Literal["exclude_title_keywords", "exclude_keywords", "exclude_companies", "title_keywords", "locations",
@@ -506,16 +507,19 @@ def create_app(
         or one more in title_keywords / locations / levels. changed: false when the word was already there (or
         already gone), so an Undo takes back only what this request did."""
         excluding = body.field in ("exclude_title_keywords", "exclude_keywords", "exclude_companies")
-        if body.action == "remove" and not excluding:
+        if body.action == "remove" and not excluding and body.field != "max_years":
             raise HTTPException(400, t("entrada inválida"))
         if body.field == "levels" and body.word not in levels.LEVELS:
             raise HTTPException(400, t("entrada inválida"))
         try:
             search = config_mod.load(config_path).get("search") or {}
             if body.field == "max_years":  # one number, not a list; `before` is what its Undo puts back
-                if not (body.word.isdecimal() and int(body.word) <= 15):
+                old = int(search.get("max_years") or 0)
+                limit = int(body.word) if body.word.isdecimal() else -1
+                if not (0 if body.action == "remove" else 1) <= limit <= 15:
                     raise HTTPException(400, t("entrada inválida"))
-                limit, old = int(body.word), int(search.get("max_years") or 0)
+                if body.action == "add" and old:
+                    limit = min(limit, old)
                 if limit != old:
                     config_mod.update({("search", "max_years"): limit}, config_path)
                 return {"field": body.field, "values": [limit], "before": old, "changed": limit != old}
