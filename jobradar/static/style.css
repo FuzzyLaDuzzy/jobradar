@@ -1,4 +1,6 @@
-:root {
+/* The look: a set of colours (data-palette) in light or dark (data-theme), both set in index.html before the first paint.
+   [data-palette] works on any element, so each swatch of the ☰ Menu is painted with its own colours. */
+:root, [data-palette="midnight"] {
   /* accent: what you can press, and what you saved. signal: what needs your eye (new, interviews, a strong match,
      the words of an ad). warn: only warnings. */
   --bg: #f2f5fa;
@@ -29,37 +31,7 @@
   color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0b1020;
-    --surface: #151d33;
-    --surface-2: #1e2842;
-    --border: #2a3553;
-    --text: #e7ecf8;
-    --muted: #9aa7c4;
-    --accent: #7fa8ff;
-    --accent-ink: #0a1633;
-    --accent-soft: #1c2d57;
-    --signal: #4fd8c4;
-    --signal-ink: #04231f;
-    --signal-soft: #0f3a38;
-    --applied: #bba8ff;
-    --applied-soft: #2e2560;
-    --offer: #6ddc8b;
-    --offer-ink: #06230f;
-    --high: #4fd8c4;
-    --mid: #7fa8ff;
-    --low: #7c88a6;
-    --warn-bg: #3a2c16;
-    --warn: #f0c27a;
-    --danger: #ff8a80;
-    --danger-soft: #3f1d26;
-    --shadow: none;
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme="dark"] {
+:root[data-theme="dark"], [data-theme="dark"] [data-palette="midnight"] {
   --bg: #0b1020; --surface: #151d33; --surface-2: #1e2842; --border: #2a3553;
   --text: #e7ecf8; --muted: #9aa7c4; --accent: #7fa8ff; --accent-ink: #0a1633;
   --accent-soft: #1c2d57; --signal: #4fd8c4; --signal-ink: #04231f; --signal-soft: #0f3a38;
@@ -67,6 +39,55 @@
   --high: #4fd8c4; --mid: #7fa8ff; --low: #7c88a6; --warn-bg: #3a2c16;
   --warn: #f0c27a; --danger: #ff8a80; --danger-soft: #3f1d26;
   --shadow: none; color-scheme: dark;
+}
+
+/* an old radar's screen: green, with the signal in blue */
+[data-palette="phosphor"] {
+  --bg: #f2f7f3; --surface-2: #e7eee9; --border: #d7ded9; --text: #191d1a; --muted: #5c605d;
+  --accent: #006e30; --accent-soft: #d7edda; --signal: #006191; --signal-soft: #d2eafc; --offer: #6b5e00;
+  --high: #006191; --mid: #006e30; --low: #7b827d;
+}
+[data-theme="dark"][data-palette="phosphor"], [data-theme="dark"] [data-palette="phosphor"] {
+  --bg: #09130d; --surface: #162019; --surface-2: #1f2d24; --border: #2f3d33; --text: #e3f1e7;
+  --muted: #a0ada4; --accent: #7fdd95; --accent-ink: #0c1a0f; --accent-soft: #1b3d23; --signal: #87cdfe;
+  --signal-ink: #081822; --signal-soft: #123850; --offer: #e8d34f; --offer-ink: #1c1a05; --high: #87cdfe;
+  --mid: #7fdd95; --low: #7b8f81;
+}
+
+/* deep teal, with the signal in lime */
+[data-palette="atlantic"] {
+  --bg: #eff8f9; --surface-2: #e2eff0; --border: #d3dfe0; --text: #161d1e; --muted: #596162;
+  --accent: #016770; --accent-soft: #cceef1; --signal: #506400; --signal-soft: #e2ead1; --high: #506400;
+  --mid: #016770; --low: #768384;
+}
+[data-theme="dark"][data-palette="atlantic"], [data-theme="dark"] [data-palette="atlantic"] {
+  --bg: #001417; --surface: #092124; --surface-2: #0d2f32; --border: #1e3f43; --text: #d7f3f6;
+  --muted: #94afb2; --accent: #66d0dc; --accent-ink: #031a1c; --accent-soft: #013c41; --signal: #b5d26a;
+  --signal-ink: #141808; --signal-soft: #2f3913; --high: #b5d26a; --mid: #66d0dc; --low: #699196;
+}
+
+/* wine, with the signal in sea green */
+[data-palette="vineyard"] {
+  --bg: #faf4f7; --surface-2: #f1e9ed; --border: #e2dade; --text: #1f1a1d; --muted: #635d60;
+  --accent: #9a2068; --accent-soft: #fadde9; --signal: #056965; --signal-soft: #cdeeeb; --high: #056965;
+  --mid: #9a2068; --low: #867d82;
+}
+[data-theme="dark"][data-palette="vineyard"], [data-theme="dark"] [data-palette="vineyard"] {
+  --bg: #190c13; --surface: #261820; --surface-2: #36232d; --border: #46323d; --text: #fbe6f1;
+  --muted: #b6a3ad; --accent: #ff8cc5; --accent-ink: #201018; --accent-soft: #4b2638; --signal: #7ad7d1;
+  --signal-ink: #031a19; --signal-soft: #0c3c3a; --high: #7ad7d1; --mid: #ff8cc5; --low: #9b808f;
+}
+
+/* greys, with the signal in blue */
+[data-palette="granite"] {
+  --bg: #f7f5f3; --surface-2: #edebe9; --border: #dedcd9; --text: #1c1c1a; --muted: #605f5d;
+  --accent: #282623; --accent-soft: #e7e6e4; --signal: #0159ae; --signal-soft: #d7e8fe; --high: #0159ae;
+  --mid: #282623; --low: #82807d;
+}
+[data-theme="dark"][data-palette="granite"], [data-theme="dark"] [data-palette="granite"] {
+  --bg: #11100f; --surface: #1e1d1b; --surface-2: #2b2926; --border: #3b3936; --text: #eeecea;
+  --muted: #aaa9a6; --accent: #eae7e4; --accent-ink: #1d1406; --accent-soft: #353432; --signal: #9cc7ff;
+  --signal-ink: #0c1723; --signal-soft: #1e3552; --high: #9cc7ff; --mid: #eae7e4; --low: #8b8985;
 }
 
 /* Big screens. From 1600px the list and the open job are side by side (.split; app.js WIDE); from 2200px everything
@@ -116,6 +137,17 @@ body {
 }
 .menu button:hover, .menu a:hover { background: var(--surface-2); }
 .menu hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+/* the colours: each swatch is the logo's disc, the signal in its slice */
+.palettes { border: 0; margin: 0; padding: 6px 10px 10px; }
+.palettes legend { float: left; width: 100%; padding: 0 0 8px; font-size: 13px; color: var(--muted); }
+.palettes div { clear: both; display: flex; gap: 12px; }
+.palettes input {
+  appearance: none; width: 26px; height: 26px; margin: 0; border-radius: 50%; cursor: pointer;
+  background: conic-gradient(from 6deg, var(--signal) 64deg, var(--accent) 0); transition: transform .2s var(--ease-spring);
+}
+.palettes input:hover { transform: scale(1.12); }
+.palettes input:checked { outline: 2px solid var(--text); outline-offset: 3px; }
+.palettes input:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
 
 /* buttons */
 .btn {
@@ -546,10 +578,10 @@ details textarea.ai-text { min-height: 260px; }
 .tabs { animation-delay: .12s; }
 .toolbar { animation-delay: .18s; }
 
-/* the radar in the logo turns slowly; while searching it scans fast and its dot blinks */
-.logo .sweep { transform-origin: 16px 16px; animation: sweep 5s linear infinite; }
-.logo .blip { transform-origin: 22px 20px; }
-.top.scanning .logo .sweep { animation-duration: .8s; }
+/* the radar in the logo turns while it searches, and its dot blinks */
+.logo .sweep { transform-origin: 16px 16px; }
+.logo .blip { fill: var(--signal); transform-origin: 21.29px 9.22px; }
+.top.scanning .logo .sweep { animation: sweep 1.2s linear infinite; }
 .top.scanning .logo .blip { animation: pop .8s ease-in-out infinite alternate; }
 
 /* buttons: pressed in, a ripple from the finger, and a light that runs across the main ones */
@@ -655,6 +687,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .menu > :nth-child(4) { animation-delay: .09s; } .menu > :nth-child(5) { animation-delay: .12s; }
 .menu > :nth-child(6) { animation-delay: .15s; } .menu > :nth-child(7) { animation-delay: .18s; }
 .menu > :nth-child(8) { animation-delay: .21s; } .menu > :nth-child(9) { animation-delay: .24s; }
+.menu > :nth-child(10) { animation-delay: .27s; }
 
 /* the filters drop down under the search */
 .drop-enter-active { transition: opacity .2s var(--ease-out), transform .3s var(--ease-spring); }
@@ -768,7 +801,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .confetti.rain i { top: -16px; width: 9px; height: 14px; animation: rain var(--dur) linear var(--delay) both; }
 @keyframes rain { 85% { opacity: 1; } to { opacity: 0; transform: translate(var(--drift), 105vh) rotate(var(--spin)); } }
 
-/* ☀/☾: the new theme spreads in a circle from where you tapped (View Transitions, app.js switchTheme) */
+/* the new look spreads in a circle from where you tapped (View Transitions, app.js switchLook) */
 :root.theme-reveal::view-transition-old(root), :root.theme-reveal::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 :root.theme-reveal::view-transition-new(root) { animation: reveal .65s var(--ease-out); }
 @keyframes reveal {

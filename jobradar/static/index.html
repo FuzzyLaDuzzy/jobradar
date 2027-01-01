@@ -8,6 +8,15 @@
   <link rel="manifest" href="/static/manifest.json">
   <link rel="apple-touch-icon" href="/static/icon-192.png">
   <meta name="theme-color" content="#1b3a8f">
+  <script>
+    // the look this browser chose, before the first paint: light or dark (the system's until you choose) and the colours
+    (() => {
+      const saved = (part) => { try { return localStorage.getItem("jobradar." + part); } catch { return null; } };
+      const look = document.documentElement.dataset;
+      look.theme = saved("theme") || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      look.palette = saved("palette") || "midnight";
+    })();
+  </script>
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -22,10 +31,12 @@
   <header class="top" :class="{ scanning: refreshing }">
     <div class="brand">
       <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-        <circle cx="16" cy="16" r="14" fill="none" stroke="currentColor" stroke-width="2" opacity=".35"></circle>
-        <circle cx="16" cy="16" r="8" fill="none" stroke="currentColor" stroke-width="2" opacity=".6"></circle>
-        <g class="sweep"><path d="M16 16 L27 9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path></g>
-        <circle class="blip" cx="22" cy="20" r="2.2" fill="currentColor"></circle>
+        <!-- the same drawing as icon.svg: a radar with a slice open, and the job it found in it -->
+        <g class="sweep" fill="currentColor">
+          <path d="M27.28 11.9A12 12 0 1 1 17.25 4.07L16.81 8.29A7.75 7.75 0 1 0 23.28 13.35Z"></path>
+          <path d="M16 16L21.5 14A5.85 5.85 0 1 1 16.61 10.18Z"></path>
+          <circle class="blip" cx="21.29" cy="9.22" r="2.9"></circle>
+        </g>
       </svg>
       <div>
         <h1>JobRadar</h1>
@@ -49,7 +60,15 @@
           <a href="/api/export.csv" :title="t('As tuas candidaturas, guardadas, descartadas e notas, numa folha para o Excel')">{{ t('⬇ Exportar CSV') }}</a>
           <hr>
           <button @click="changeLanguage(lang === 'pt' ? 'en' : 'pt')">🌐 {{ lang === 'pt' ? 'English' : 'Português' }}</button>
-          <button @click="switchTheme(darkNow ? 'light' : 'dark', $event)">{{ darkNow ? '☀ ' + t('Tema claro') : '☾ ' + t('Tema escuro') }}</button>
+          <button @click="switchLook('theme', darkNow ? 'light' : 'dark', $event)">{{ darkNow ? '☀ ' + t('Tema claro') : '☾ ' + t('Tema escuro') }}</button>
+          <!-- a click here keeps the menu open, to try them one after another -->
+          <fieldset class="palettes" @click.stop>
+            <legend>{{ t('Cores') }}: {{ t((palettes.find((p) => p.key === palette) || palettes[0]).name) }}</legend>
+            <div>
+              <input v-for="p in palettes" :key="p.key" type="radio" name="palette" :data-palette="p.key" :checked="p.key === palette"
+                     :aria-label="t(p.name)" :title="t(p.name)" @click="p.key !== palette && switchLook('palette', p.key, $event)">
+            </div>
+          </fieldset>
           <button @click="openSettings">⚙ {{ t('Definições') }}</button>
         </div>
         </transition>
@@ -835,8 +854,8 @@
         </div>
         <div class="choice" role="group" :aria-label="t('Tema')">
           <span class="small">{{ t('Tema') }}</span>
-          <button type="button" class="btn" :class="{ on: !darkNow }" @click="setTheme('light')">☀ {{ t('Claro') }}</button>
-          <button type="button" class="btn" :class="{ on: darkNow }" @click="setTheme('dark')">☾ {{ t('Escuro') }}</button>
+          <button type="button" class="btn" :class="{ on: !darkNow }" @click="setLook('theme', 'light')">☀ {{ t('Claro') }}</button>
+          <button type="button" class="btn" :class="{ on: darkNow }" @click="setLook('theme', 'dark')">☾ {{ t('Escuro') }}</button>
         </div>
         <p class="muted small">{{ t('O JobRadar procura vagas na tua zona em vários sites. Algumas fontes e a IA precisam de uma chave de API: junta as que quiseres, todas são opcionais.') }}</p>
       </template>

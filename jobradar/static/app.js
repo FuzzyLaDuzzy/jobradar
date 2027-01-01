@@ -88,16 +88,14 @@ function applicationStats(jobs, conversations, now = Date.now()) {
   return stats;
 }
 
-const THEME_KEY = "jobradar.theme"; // "light" or "dark"; none = follow the system (style.css)
-
-function savedTheme() {
-  try {
-    return localStorage.getItem(THEME_KEY) || "";
-  } catch {
-    return "";
-  }
-}
-document.documentElement.dataset.theme = savedTheme(); // before Vue mounts, so the page never flashes
+// The colours to choose from in the ☰ Menu: each key is a data-palette of style.css.
+const PALETTES = [
+  { key: "midnight", name: "Meia-noite" },
+  { key: "phosphor", name: "Fósforo" },
+  { key: "atlantic", name: "Atlântico" },
+  { key: "vineyard", name: "Vinha" },
+  { key: "granite", name: "Granito" },
+];
 // The API keys and how to get each one (welcome screen, and 🔑 in the settings).
 const KEY_GUIDES = [
   {
@@ -162,6 +160,12 @@ const EN = {
   "+ Adicionar vaga por link": "+ Add job by link",
   "Tema claro": "Light theme",
   "Tema escuro": "Dark theme",
+  "Cores": "Colours",
+  "Meia-noite": "Midnight",
+  "Fósforo": "Phosphor",
+  "Atlântico": "Atlantic",
+  "Vinha": "Vineyard",
+  "Granito": "Granite",
   "Fontes": "Sources",
   "{n} relevantes": "{n} relevant",
   "O que cada fonte trouxe na última procura: relevantes são as que passaram os teus filtros.":
@@ -1107,8 +1111,8 @@ createApp({
     const saved = loadFilters();
     return {
       lang: "pt",
-      theme: savedTheme(),
-      systemDark: window.matchMedia("(prefers-color-scheme: dark)").matches,
+      ...document.documentElement.dataset, // theme ("light" or "dark") and palette, as index.html found them
+      palettes: PALETTES,
       wide: window.matchMedia(WIDE).matches, // room for the list and the open job side by side
       openUid: "", // the job open on the right: the one picked, or the first
       jobs: [],
@@ -1233,7 +1237,7 @@ createApp({
       ];
     },
     darkNow() {
-      return this.theme ? this.theme === "dark" : this.systemDark;
+      return this.theme === "dark";
     },
     tabs() {
       return [
@@ -1591,26 +1595,25 @@ createApp({
       celebrate(box.left + box.width / 2, box.top + box.height / 2, kind);
     },
 
-    // ☀/☾: the new theme spreads in a circle from where you tapped, where the browser can (View Transitions)
-    switchTheme(theme, e) {
-      if (!document.startViewTransition || motionOff()) return this.setTheme(theme);
+    // ☀/☾ and the colours: the new look spreads in a circle from where you tapped, where the browser can (View Transitions)
+    switchLook(part, value, e) {
+      if (!document.startViewTransition || motionOff()) return this.setLook(part, value);
       const x = e && e.clientX ? e.clientX : innerWidth - 40;
       const y = e && e.clientY ? e.clientY : 40;
       document.documentElement.style.setProperty("--reveal-x", x / pageZoom() + "px");
       document.documentElement.style.setProperty("--reveal-y", y / pageZoom() + "px");
       document.documentElement.classList.add("theme-reveal");
-      const done = document.startViewTransition(() => this.setTheme(theme));
+      const done = document.startViewTransition(() => this.setLook(part, value));
       done.finished.finally(() => document.documentElement.classList.remove("theme-reveal"));
     },
 
-    // only this browser remembers it: it's how the screen looks, not a search setting
-    setTheme(theme) {
-      this.theme = theme;
-      document.documentElement.dataset.theme = theme;
+    // "theme" or "palette". Only this browser remembers it: it's how the screen looks, not a search setting
+    setLook(part, value) {
+      this[part] = document.documentElement.dataset[part] = value;
       try {
-        localStorage.setItem(THEME_KEY, theme);
+        localStorage.setItem("jobradar." + part, value);
       } catch {
-        /* storage unavailable: back to the system's theme next time */
+        /* storage unavailable: back to the system's theme and the first colours next time */
       }
     },
 
@@ -3342,6 +3345,10 @@ createApp({
       if (e.key !== "Escape") return;
       this.menuOpen = false;
       if (this.bliss.open && !this.anyModal) this.closeBliss();
+    });
+    // the system went light or dark: the page follows it, until you choose one
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
+      if (!localStorage.getItem("jobradar.theme")) this.theme = document.documentElement.dataset.theme = e.matches ? "dark" : "light";
     });
     const wide = window.matchMedia(WIDE);
     wide.addEventListener("change", () => (this.wide = wide.matches));
