@@ -3,14 +3,12 @@ JobRadar finds jobs in Portugal or in another euro country, on many sites at onc
 **▶ [Try it in your browser](https://fuzzyladuzzy.github.io/porfolio/jobradar-demo/)**: the real interface with made-up jobs, nothing to install and nothing leaves the page.
 
 **New in this version**
+- **A new logo**: a solid radar with a slice open and the job it found in it. It's sharp in the taskbar, on the phone and in the browser tab, and it turns only while JobRadar is searching.
+- **Five sets of colours**: in the ☰ Menu, choose Midnight (the one you know), Phosphor, Atlantic, Vineyard or Granite, each in light and dark. Each device remembers its own.
+
+**From 1.11 to 1.16**
 - **Say why you discard a job**: one tap (too many years, kind of work, company, pay or place; `1`–`5` in the ⚡ triage), or ignore the question. The AI reads the reason when it scores the next jobs, and the app suggests the filter that follows: a limit of years, a word to cut from titles, or a company to hide. Nothing changes until you press it, and there's an Undo.
 - **Made for big screens too**: from 1600 px wide, the list is on the left and the open job on the right, with its description, notes and buttons; decide on it and the next one opens. On a 1440p monitor everything is also larger.
-
-**Fixed**
-- **LinkedIn alerts by email**: when an alert opened with a greeting, its first job was lost, and a job already on your list could disappear. In a month of real alerts, that was 105 of 114 emails; JobRadar now keeps almost twice as many jobs from them.
-- The years of experience on a card are the ones the job asks for, not the smaller number it asks for a single tool.
-
-**From 1.11 to 1.15**
 - **Ask Bliss what the ads say**: "which jobs offer training?", "which ask for Docker but not Angular?". Bliss searches the text of every ad, by words and by meaning, and shows the sentences it found, copied from the ad. The search by meaning needs the Gemini key with AI scoring on, and sends the ads' text and your question to Gemini.
 - **📈 Statistics of your applications**: in the Applied tab, how far each one got, how long companies take to answer, how many you send per week and which sites answer you.
 - **⚡ Triage for the jobs you saved**: in the Saved tab, go through them one by one and keep, apply or discard.
