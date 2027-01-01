@@ -506,6 +506,7 @@ const EN = {
   "{i} de {n}": "{i} of {n}",
   "Saltar": "Skip",
   "Desfazer": "Undo",
+  "Vaga aberta": "Open job",
   "Porque descartaste esta vaga?": "Why did you discard this job?",
   "Descartaste “{title}”. Porquê?": "You discarded “{title}”. Why?",
   "Porquê?": "Why?",
@@ -860,11 +861,13 @@ const LEVELS = [
   { id: "senior", name: "Sénior" }, { id: "lead", name: "Liderança" },
 ];
 
+const WIDE = "(min-width: 1600px)"; // as in style.css
+
 // ✕ why a job was discarded (db.DISCARD_REASONS), in the order of the keys 1-5
 const REASONS = [["anos", "Anos a mais"], ["tipo", "Tipo de trabalho"], ["empresa", "Empresa"], ["salario", "Salário"], ["local", "Local"]];
 
 // a title's words, as the filters compare them: whole, without the ones that say nothing
-const EMPTY_WORDS = new Set(("the and for with of in at or to on it de da do das dos para com em e na no ou m/f mf hm sr jr").split(" "));
+const EMPTY_WORDS = new Set(("the and for with of in at or to on it de da do das dos para com em e na no ou m/f mf hm sr jr outros outras").split(" "));
 function titleWords(title) {
   return [...new Set((title || "").toLowerCase().split(/[^\p{L}\p{N}.#+]+/u))]
     .filter((w) => w.length >= 2 && !EMPTY_WORDS.has(w) && !/^\d+$/.test(w));
@@ -1013,6 +1016,7 @@ const CountUp = {
 const CONFETTI = ["#7fa8ff", "#ffd166", "#4fd8c4", "#ff8a80", "#6ddc8b", "#bba8ff"];
 function celebrate(x, y, kind = "burst") {
   if (motionOff()) return;
+  const zoom = pageZoom();
   const layer = document.createElement("div");
   layer.className = `confetti ${kind}`;
   layer.setAttribute("aria-hidden", "true");
@@ -1021,12 +1025,12 @@ function celebrate(x, y, kind = "burst") {
     const p = document.createElement("i");
     const color = CONFETTI[i % CONFETTI.length];
     if (kind === "rain") {
-      p.style.cssText = `left:${Math.random() * 100}vw;--drift:${(Math.random() - 0.5) * 220}px;` +
+      p.style.cssText = `left:${Math.random() * 100}%;--drift:${(Math.random() - 0.5) * 220}px;` +
         `--spin:${(Math.random() - 0.5) * 1440}deg;--delay:${Math.random() * 0.9}s;--dur:${2 + Math.random() * 1.6}s;background:${color}`;
     } else {
       const angle = Math.random() * Math.PI * 2;
       const reach = (kind === "big" ? 70 : 34) + Math.random() * (kind === "big" ? 120 : 56);
-      p.style.cssText = `left:${x}px;top:${y}px;--dx:${Math.cos(angle) * reach}px;--dy:${Math.sin(angle) * reach - 24}px;` +
+      p.style.cssText = `left:${x / zoom}px;top:${y / zoom}px;--dx:${Math.cos(angle) * reach}px;--dy:${Math.sin(angle) * reach - 24}px;` +
         `--spin:${(Math.random() - 0.5) * 900}deg;--delay:${Math.random() * 0.08}s;background:${color}`;
     }
     if (i % 3 === 0) p.className = "round";
@@ -1036,15 +1040,20 @@ function celebrate(x, y, kind = "burst") {
   setTimeout(() => layer.remove(), kind === "rain" ? 4800 : 1500);
 }
 
+// how much style.css enlarges the page on a big monitor: the mouse and getBoundingClientRect measure the screen,
+// and a size written in a style is enlarged with the rest
+const pageZoom = () => parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+
 // a ring that spreads from where a button was pressed
 function ripple(e) {
   const button = e.target.closest && e.target.closest(".btn, .bliss-job, .tabs button, .menu button");
   if (!button || button.disabled || motionOff()) return;
   const box = button.getBoundingClientRect();
-  const size = Math.max(box.width, box.height) * 2.2;
+  const zoom = pageZoom();
+  const size = (Math.max(box.width, box.height) * 2.2) / zoom;
   const wave = document.createElement("span");
   wave.className = "ripple";
-  wave.style.cssText = `width:${size}px;height:${size}px;left:${e.clientX - box.left - size / 2}px;top:${e.clientY - box.top - size / 2}px`;
+  wave.style.cssText = `width:${size}px;height:${size}px;left:${(e.clientX - box.left) / zoom - size / 2}px;top:${(e.clientY - box.top) / zoom - size / 2}px`;
   button.appendChild(wave);
   wave.addEventListener("animationend", () => wave.remove());
 }
@@ -1100,6 +1109,8 @@ createApp({
       lang: "pt",
       theme: savedTheme(),
       systemDark: window.matchMedia("(prefers-color-scheme: dark)").matches,
+      wide: window.matchMedia(WIDE).matches, // room for the list and the open job side by side
+      openUid: "", // the job open on the right: the one picked, or the first
       jobs: [],
       runs: [],
       sourcesOpen: false, // the sources' window
@@ -1322,6 +1333,9 @@ createApp({
       if (this.tab === "guardada") list.sort((a, b) => b.active - a.active); // the ones that closed go last
       return list;
     },
+    openJob() {
+      return (this.wide && (this.filtered.find((j) => j.uid === this.openUid) || this.filtered[0])) || null;
+    },
     cutReasons() {
       const counts = {};
       for (const c of this.cut) counts[c.category] = (counts[c.category] || 0) + 1;
@@ -1466,6 +1480,9 @@ createApp({
     cutReason() {
       this.cutLimit = 100;
     },
+    "openJob.uid"() {
+      this.$nextTick(() => this.$refs.detail && (this.$refs.detail.scrollTop = 0));
+    },
     // on a wide screen the list moves aside for the panel (style.css)
     "bliss.open"(open) {
       document.body.classList.toggle("bliss-open", open);
@@ -1548,6 +1565,10 @@ createApp({
       const order = this.tabs.map((tb) => tb.key);
       this.tabDir = order.indexOf(now) >= order.indexOf(before) ? "right" : "left";
       this.updateInk();
+    },
+
+    isOpen(job) {
+      return Boolean(this.openJob) && this.openJob.uid === job.uid;
     },
 
     // a card glows for a moment when its status changes; how it leaves its tab says what happened
@@ -3220,6 +3241,7 @@ createApp({
       this.tab = this.tabOf(job);
       if (this.hidden(job)) this[job.weak ? "showWeak" : "showOld"] = true;
       job.descOpen = true;
+      this.openUid = job.uid;
       // a new tab animates its list in, and the old tab's copy of the card stays until it has faded out
       setTimeout(() => {
         const card = document.getElementById("job-" + job.uid);
@@ -3320,6 +3342,14 @@ createApp({
       if (e.key !== "Escape") return;
       this.menuOpen = false;
       if (this.bliss.open && !this.anyModal) this.closeBliss();
+    });
+    const wide = window.matchMedia(WIDE);
+    wide.addEventListener("change", () => (this.wide = wide.matches));
+    // the open job left the list (you decided on it): the one that took its place opens; in another tab, the first
+    this.$watch(() => [this.filtered, this.tab], ([now, tab], [before, was]) => {
+      if (now.some((j) => j.uid === this.openUid)) return;
+      const at = tab === was ? before.findIndex((j) => j.uid === this.openUid) : 0;
+      this.openUid = (now[Math.min(Math.max(at, 0), now.length - 1)] || { uid: "" }).uid;
     });
     // motion: a ripple where a button is pressed; the tab line follows the tabs' sizes; a shadow once scrolled
     document.addEventListener("pointerdown", ripple, { passive: true });

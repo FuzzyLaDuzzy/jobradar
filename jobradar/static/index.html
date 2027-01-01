@@ -297,11 +297,14 @@
       <p>{{ t('Experimenta baixar o encaixe mínimo ou mudar de separador.') }}</p>
     </div>
 
+    <!-- on a wide screen: the list on the left and the open job on the right, where its card's details and buttons
+         move to (teleport), so they're written once -->
+    <div :class="{ split: openJob }">
     <transition :name="'swap-' + tabDir" mode="out-in">
     <transition-group tag="div" name="card" class="cards" :key="tab" appear>
     <article v-for="(j, index) in filtered" :key="j.uid" :id="'job-' + j.uid" class="card" :style="{ '--i': Math.min(index, 12) }"
-             :class="{ inactive: !j.active, done: inApplications(j), rejected: j.status === 'rejeitada', flash: j.flash, fresh: j.fresh }"
-             :data-leave="j.leaving" :data-status="j.status">
+             :class="{ inactive: !j.active, done: inApplications(j), rejected: j.status === 'rejeitada', flash: j.flash, fresh: j.fresh, open: isOpen(j) }"
+             :data-leave="j.leaving" :data-status="j.status" @click="openUid = j.uid">
       <div v-if="j.source === 'email'" class="score-none" :title="t('Encontrada no teu email')" aria-hidden="true">📬</div>
       <div v-else class="score" :class="scoreClass(j.score)" :title="scoreTitle(j)" :style="{ '--offset': 100 - j.score }">
         <svg viewBox="0 0 50 50" aria-hidden="true"><circle class="track" cx="25" cy="25" r="22"/><circle class="arc" cx="25" cy="25" r="22" pathLength="100"/></svg>
@@ -315,7 +318,8 @@
                  @error="j.logoFailed = true">
             <template v-else>{{ initials(j.company || j.title) }}</template>
           </span>
-          <a :href="j.url" target="_blank" rel="noopener" class="title">{{ j.title }}</a>
+          <a :href="j.url" target="_blank" rel="noopener" class="title" :aria-current="isOpen(j) || null"
+             @click.exact="openJob && $event.preventDefault()">{{ j.title }}</a>
           <span v-if="isNew(j)" class="badge new">{{ t('Nova') }}</span>
         </div>
         <div class="meta">
@@ -343,6 +347,7 @@
           <span class="badge warn" v-if="!j.active">{{ t('Já não está publicada') }}</span>
           <span class="badge warn" v-else-if="j.unconfirmed && !inApplications(j)" :title="t('O JobRadar não lê este site desde esse dia: abre a vaga para ver se ainda está publicada.')">{{ t('Por confirmar desde {date}', { date: shortDate(j.unconfirmed) }) }}</span>
         </div>
+        <teleport v-if="!openJob || isOpen(j)" to="#detail-body" :disabled="!openJob" defer :key="'body' + wide">
         <p class="reason" v-if="j.llm_reason">{{ j.llm_reason }}</p>
         <p class="reason muted" v-else-if="j.reasons.length">{{ j.reasons.map((r) => t(r)).join(' · ') }}</p>
 
@@ -351,11 +356,12 @@
           <textarea v-model="j.notes" @change="saveNotes(j)" :aria-label="t('Notas')"
                     :placeholder="t('Notas (ex.: enviei o CV a 30/10, contacto da recrutadora…)')"></textarea>
         </details>
-        <details :open="j.descOpen" @toggle="j.descOpen = $event.target.open">
+        <details :open="wide || j.descOpen" @toggle="wide || (j.descOpen = $event.target.open)">
           <summary>{{ t('Descrição') }}</summary>
           <p class="desc" v-if="j.description">{{ j.description }}</p>
           <p class="desc muted" v-else>{{ t('Sem descrição. Abre a vaga para ver os detalhes.') }}</p>
-          <div class="ai">
+        </details>
+          <div class="ai" v-if="wide || j.descOpen">
             <div class="ai-actions">
               <button class="btn" @click="generate(j, 'message', j.messageLanguage)" :disabled="j.messageBusy">
                 <span v-if="j.messageBusy" class="spinner"></span>
@@ -392,12 +398,14 @@
               </template>
             </template>
           </div>
-        </details>
+        </teleport>
       </div>
 
+      <teleport v-if="!openJob || isOpen(j)" to="#detail-actions" :disabled="!openJob" defer :key="'actions' + wide">
       <div class="actions">
         <a class="btn" :href="j.url" target="_blank" rel="noopener">{{ t('Abrir ↗') }}</a>
         <button class="btn" v-if="j.status === 'nova'" @click="setStatus(j, 'guardada')">{{ t('★ Guardar') }}</button>
+        <button class="btn" v-if="wide && j.status === 'nova'" @click="pickStatus(j, 'descartada')">{{ t('✕ Descartar') }}</button>
         <!-- the system's own menu: on a phone it opens the phone's list -->
         <select class="status" :class="j.status" :value="j.status" @change="pickStatus(j, $event.target.value)" :aria-label="t('Estado')">
           <option v-for="s in statuses" :key="s.key" :value="s.key">{{ s.label }}</option>
@@ -407,9 +415,17 @@
           <option v-for="r in reasons" :key="r.key" :value="r.key">{{ r.label }}</option>
         </select>
       </div>
+      </teleport>
     </article>
     </transition-group>
     </transition>
+    <aside v-if="openJob" class="detail" ref="detail" :data-status="openJob.status" :aria-label="t('Vaga aberta')">
+      <h2><a :href="openJob.url" target="_blank" rel="noopener" class="title">{{ openJob.title }}</a></h2>
+      <div class="meta"><b>{{ openJob.company }}</b> · {{ openJob.location || t('Localização por confirmar') }} · {{ posted(openJob) }}</div>
+      <div id="detail-actions"></div>
+      <div id="detail-body"></div>
+    </aside>
+    </div>
   </main>
 
   <footer class="credit muted small">
@@ -987,7 +1003,7 @@
       <template v-else-if="why.tip">
         <button v-for="w in why.tip.words" :key="w.word" type="button" class="btn" @click="applyWhy(w.word)">{{ whyButton(w) }}</button>
       </template>
-      <button type="button" class="btn ghost" @click="why = null" :aria-label="t('Fechar')">✕</button>
+      <button type="button" class="btn ghost" v-if="!triage.open" @click="why = null" :aria-label="t('Fechar')">✕</button>
     </div>
   </teleport>
 
